@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sql } from '@vercel/postgres';
 import { requireAdminSession } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 
 interface ProductVariation {
     id: number;
@@ -17,7 +17,7 @@ interface Product {
     categoria_id: number;
     categoria_nombre: string;
     fotos: string[];
-    temporada: string;
+    temporada: string | null;
     activo: boolean;
     en_venta: boolean;
     variaciones: ProductVariation[];
@@ -40,54 +40,60 @@ export async function PUT(req: NextRequest) {
         // check the images 'product.fotos' and upload them to a cloud storage service if needed, or delete them if needed
         console.log('Product data:', product.fotos);
 
-        // **1. Update the main product table**
-        await sql`
-            UPDATE productos 
-            SET nombre = ${product.nombre},
-                descripcion = ${product.descripcion},
-                categoria_id = ${product.categoria_id},
-                categoria_nombre = ${product.categoria_nombre},
-                fotos = ${JSON.stringify(product.fotos).replace("[", "{").replace("]", "}")},
-                temporada = ${product.temporada},
-                activo = ${product.activo},
-                en_venta = ${product.en_venta}
-            WHERE id = ${product.id};
-        `;
+        await prisma.$transaction(async (tx) => {
+            await tx.productos.update({
+                where: { id: product.id },
+                data: {
+                    nombre: product.nombre,
+                    descripcion: product.descripcion,
+                    categoria_id: product.categoria_id,
+                    categoria_nombre: product.categoria_nombre,
+                    fotos: product.fotos ?? [],
+                    temporada: product.temporada,
+                    activo: product.activo,
+                    en_venta: product.en_venta,
+                },
+            });
 
-        // **2. Get existing variations from DB**
-        const existingVariationsResult = await sql`
-            SELECT * FROM variaciones WHERE producto_id = ${product.id};
-        `;
-        const existingVariationIds = existingVariationsResult.rows.map((row) => row.id);
+            const existingVariations = await tx.variaciones.findMany({
+                where: { producto_id: product.id },
+                select: { id: true },
+            });
+            const existingVariationIds = existingVariations.map((variation) => variation.id);
 
-        // **3. Determine which variations to delete**
-        const updatedVariationIds = product.variaciones.map((v) => v.id).filter((id) => id > 0);
-        const variationsToDelete = existingVariationIds.filter((id) => !updatedVariationIds.includes(id));
+            const updatedVariationIds = product.variaciones
+                .map((variation) => variation.id)
+                .filter((id) => id > 0);
+            const variationsToDelete = existingVariationIds.filter((id) => !updatedVariationIds.includes(id));
 
-        // **Perform individual delete queries**
-        for (const id of variationsToDelete) {
-            await sql`DELETE FROM variaciones WHERE id = ${id};`;
-        }
-
-        // **4. Insert or update variations**
-        for (const variacion of product.variaciones) {
-            if (variacion.id < 0) {
-                // **New variation (negative id) -> INSERT**
-                await sql`
-                    INSERT INTO variaciones (producto_id, tamanio, precio, personas)
-                    VALUES (${product.id}, ${variacion.tamanio}, ${variacion.precio}, ${variacion.personas});
-                `;
-            } else {
-                // **Existing variation -> UPDATE**
-                await sql`
-                    UPDATE variaciones 
-                    SET tamanio = ${variacion.tamanio},
-                        precio = ${variacion.precio},
-                        personas = ${variacion.personas}
-                    WHERE id = ${variacion.id};
-                `;
+            if (variationsToDelete.length > 0) {
+                await tx.variaciones.deleteMany({
+                    where: { id: { in: variationsToDelete } },
+                });
             }
-        }
+
+            for (const variation of product.variaciones) {
+                if (variation.id < 0) {
+                    await tx.variaciones.create({
+                        data: {
+                            producto_id: product.id,
+                            tamanio: variation.tamanio,
+                            precio: variation.precio,
+                            personas: variation.personas,
+                        },
+                    });
+                } else {
+                    await tx.variaciones.update({
+                        where: { id: variation.id },
+                        data: {
+                            tamanio: variation.tamanio,
+                            precio: variation.precio,
+                            personas: variation.personas,
+                        },
+                    });
+                }
+            }
+        });
 
         return NextResponse.json({ message: 'Product updated successfully' });
     } catch (error) {

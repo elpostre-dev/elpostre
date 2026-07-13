@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sql } from '@vercel/postgres';
+import { prisma } from '@/lib/prisma';
 
 interface ProductVariation {
     id: number;
@@ -16,7 +16,7 @@ interface Product {
     categoria_id: number;
     categoria_nombre: string;
     fotos: string[];
-    temporada: string;
+    temporada: string | null;
     activo: boolean;
     en_venta: boolean;
     variaciones: ProductVariation[];
@@ -34,51 +34,39 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: 'Product name is required' }, { status: 400 });
         }
 
-        const result = await sql`
-            SELECT p.id, p.nombre, p.descripcion, p.categoria_id, p.categoria_nombre, p.fotos, p.temporada, p.activo, p.en_venta,
-                   pv.id AS variacion_id, pv.producto_id, pv.tamanio, pv.precio, pv.personas
-            FROM productos p
-            LEFT JOIN variaciones pv ON p.id = pv.producto_id
-            WHERE p.nombre = ${productName};
-        `;
+        const product = await prisma.productos.findFirst({
+            where: { nombre: productName },
+            include: {
+                variaciones: {
+                    orderBy: { id: 'asc' },
+                },
+            },
+        });
 
-        if (result.rows.length === 0) {
+        if (!product) {
             return NextResponse.json({ error: 'Product not found' }, { status: 404 });
         }
 
-        const rows = result.rows;
-        let product: Product | null = null;
+        const responseProduct: Product = {
+            id: product.id,
+            nombre: product.nombre,
+            descripcion: product.descripcion,
+            categoria_id: product.categoria_id,
+            categoria_nombre: product.categoria_nombre,
+            fotos: product.fotos ?? [],
+            temporada: product.temporada,
+            activo: product.activo ?? true,
+            en_venta: product.en_venta,
+            variaciones: product.variaciones.map((variation) => ({
+                id: variation.id,
+                producto_id: variation.producto_id,
+                tamanio: variation.tamanio,
+                precio: Number(variation.precio),
+                personas: variation.personas,
+            })),
+        };
 
-        rows.forEach(row => {
-            const { variacion_id, producto_id, tamanio, precio, personas, ...productData } = row;
-
-            const variation: ProductVariation = {
-                id: variacion_id,
-                producto_id,
-                tamanio,
-                precio,
-                personas
-            };
-
-            if (!product) {
-                product = {
-                    id: productData.id,
-                    nombre: productData.nombre,
-                    descripcion: productData.descripcion,
-                    categoria_id: productData.categoria_id,
-                    categoria_nombre: productData.categoria_nombre,
-                    fotos: productData.fotos,
-                    temporada: productData.temporada,
-                    activo: productData.activo,
-                    en_venta: productData.en_venta,
-                    variaciones: variation.id ? [variation] : [],
-                };
-            } else {
-                product.variaciones.push(variation);
-            }
-        });
-
-        return NextResponse.json(product);
+        return NextResponse.json(responseProduct);
     } catch (error) {
         console.error('Error fetching product by name:', error);
         return NextResponse.json({ error: 'Failed to fetch product' }, { status: 500 });

@@ -1,8 +1,9 @@
 // /app/api/admin-data/route.ts
-import { sql } from "@vercel/postgres";
 import { NextResponse } from "next/server";
 import { requireAdminSession } from "@/lib/auth";
 import { format, subDays } from "date-fns";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 
 // Asegura que no se cachee nada
 export const dynamic = 'force-dynamic';
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
         const hasTextSearch = q.length > 0;
 
         const [incompleteOrdersResult, completeOrdersResult, completeCountResult] = await Promise.all([
-            sql`
+            prisma.$queryRaw<any[]>(Prisma.sql`
         SELECT 
           orders.order_id,
           orders.client_id,
@@ -86,8 +87,8 @@ export async function GET(request: Request) {
           clients.email, 
           clients.phone
         ORDER BY SPLIT_PART(orders.pickup_date, ' ', 1)::date ASC, orders.pickup_hour ASC;
-      `,
-            sql`
+      `),
+            prisma.$queryRaw<any[]>(Prisma.sql`
         SELECT 
           orders.order_id,
           orders.client_id,
@@ -153,9 +154,8 @@ export async function GET(request: Request) {
         ORDER BY SPLIT_PART(orders.pickup_date, ' ', 1)::date DESC, orders.pickup_hour DESC
         LIMIT ${pageSize}
         OFFSET ${offset};
-      `
-            ,
-            sql`
+      `),
+            prisma.$queryRaw<any[]>(Prisma.sql`
         SELECT COUNT(*)::int AS total
         FROM orders
         JOIN clients ON orders.client_id = clients.client_id
@@ -174,13 +174,13 @@ export async function GET(request: Request) {
             OR clients.phone ILIKE ${searchTerm}
             OR CAST(orders.order_id AS text) ILIKE ${searchTerm}
           );
-      `,
+      `),
         ]);
 
         return NextResponse.json({
-            incompleteOrders: incompleteOrdersResult.rows,
-            completeOrders: completeOrdersResult.rows,
-            completeTotalCount: completeCountResult.rows[0]?.total ?? 0,
+            incompleteOrders: incompleteOrdersResult,
+            completeOrders: completeOrdersResult,
+            completeTotalCount: completeCountResult[0]?.total ?? 0,
             page,
             pageSize,
             q,

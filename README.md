@@ -21,11 +21,42 @@ Pasteleria el Postre is a comprehensive online platform that not only showcases 
 - **Styling:** Tailwind CSS
 - **Language:** TypeScript
 - **UI Components:** shadcn/ui
-- **Database:** Vercel/Postgres
+- **Database:** PostgreSQL (Neon) with Prisma ORM v6
 - **Authentication:** next-auth
 - **Payments:** Stripe
 - **Email:** nodemailer
 - **Security:** bcrypt
+
+## Local Setup (Node 22 + Prisma)
+
+1. Use Node 22 before running commands:
+
+```bash
+nvm use 22
+```
+
+2. Install dependencies and generate Prisma client:
+
+```bash
+npm install
+npm run prisma:generate
+```
+
+3. Verify migration state (safe check):
+
+```bash
+npm run prisma:migrate:deploy
+```
+
+> The project uses Prisma v6. For schema sync from the current Neon DB, use `npm run prisma:pull`.
+
+## Deploy Notes
+
+- Vercel build command should include Prisma client generation:
+
+```bash
+npx prisma generate && next build
+```
 
 ## Development Process
 

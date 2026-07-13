@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { getServerSession, type NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
-import { sql } from "@vercel/postgres";
 import bcrypt from "bcrypt";
 import type { JWT } from "next-auth/jwt";
 import type { Session, User } from "next-auth";
+import { prisma } from "@/lib/prisma";
 
 export const authOptions: NextAuthOptions = {
     secret: process.env.NEXTAUTH_SECRET,
@@ -21,11 +21,11 @@ export const authOptions: NextAuthOptions = {
                 }
 
                 const { email, password } = credentials;
-                const client = await sql.connect();
 
                 try {
-                    const result = await client.query("SELECT * FROM users WHERE email = $1", [email]);
-                    const user = result.rows[0];
+                    const user = await prisma.users.findUnique({
+                        where: { email },
+                    });
 
                     if (user && (await bcrypt.compare(password, user.password))) {
                         return { id: String(user.id), name: user.name, email: user.email };
@@ -35,8 +35,6 @@ export const authOptions: NextAuthOptions = {
                 } catch (error) {
                     console.error("Error fetching user:", error);
                     return null;
-                } finally {
-                    client.release();
                 }
             },
         }),

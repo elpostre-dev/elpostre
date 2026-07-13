@@ -1,5 +1,5 @@
 import { MetadataRoute } from "next";
-import { sql } from "@vercel/postgres";
+import { prisma } from "@/lib/prisma";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const host = process.env.NEXT_PUBLIC_HOST ?? "";
@@ -7,14 +7,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     let productUrls: MetadataRoute.Sitemap = [];
 
     try {
-        const result = await sql<{ id: number }>`
-            SELECT id
-            FROM productos
-            WHERE activo = true
-            ORDER BY id ASC;
-        `;
+        const products = await prisma.productos.findMany({
+            where: { activo: true },
+            select: { id: true },
+            orderBy: { id: "asc" },
+        });
 
-        productUrls = result.rows.map((product) => ({
+        productUrls = products.map((product) => ({
             url: `${host}/productos/${product.id}`,
             lastModified: now,
         }));

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sql } from '@vercel/postgres';
+import { prisma } from '@/lib/prisma';
 
 interface ProductVariation {
     id: number;
@@ -16,7 +16,7 @@ interface Product {
     categoria_id: number;
     categoria_nombre: string;
     fotos: string[];
-    temporada: string;
+    temporada: string | null;
     activo: boolean;
     en_venta: boolean;
     variaciones: ProductVariation[];
@@ -33,48 +33,39 @@ export async function GET(req: NextRequest) {
         if (!categoryId) {
             return NextResponse.json({ error: 'Category ID is required' }, { status: 400 });
         }
+        const numericCategoryId = Number(categoryId);
+        if (!Number.isInteger(numericCategoryId) || numericCategoryId <= 0) {
+            return NextResponse.json({ error: 'Invalid category ID' }, { status: 400 });
+        }
 
-        const result = await sql`
-            SELECT p.id, p.nombre, p.descripcion, p.categoria_id, p.categoria_nombre, p.fotos, p.temporada, p.activo, p.en_venta,
-                   pv.id AS variacion_id, pv.producto_id, pv.tamanio, pv.precio, pv.personas
-            FROM productos p
-            LEFT JOIN variaciones pv ON p.id = pv.producto_id
-            WHERE p.categoria_id = ${categoryId};
-        `;
-
-        const products: Product[] = [];
-        const rows = result.rows;
-
-        rows.forEach(row => {
-            const { variacion_id, producto_id, tamanio, precio, personas, ...productData } = row;
-
-            const variation: ProductVariation = {
-                id: variacion_id,
-                producto_id,
-                tamanio,
-                precio,
-                personas
-            };
-
-            const existingProduct = products.find(p => p.id === productData.id);
-            if (existingProduct) {
-                existingProduct.variaciones.push(variation);
-            } else {
-                const newProduct: Product = {
-                    id: productData.id,
-                    nombre: productData.nombre,
-                    descripcion: productData.descripcion,
-                    categoria_id: productData.categoria_id,
-                    categoria_nombre: productData.categoria_nombre,
-                    fotos: productData.fotos,
-                    temporada: productData.temporada,
-                    activo: productData.activo,
-                    en_venta: productData.en_venta,
-                    variaciones: variation.id ? [variation] : [],
-                };
-                products.push(newProduct);
-            }
+        const productos = await prisma.productos.findMany({
+            where: { categoria_id: numericCategoryId },
+            include: {
+                variaciones: {
+                    orderBy: { id: 'asc' },
+                },
+            },
+            orderBy: { id: 'asc' },
         });
+
+        const products: Product[] = productos.map((product) => ({
+            id: product.id,
+            nombre: product.nombre,
+            descripcion: product.descripcion,
+            categoria_id: product.categoria_id,
+            categoria_nombre: product.categoria_nombre,
+            fotos: product.fotos ?? [],
+            temporada: product.temporada,
+            activo: product.activo ?? true,
+            en_venta: product.en_venta,
+            variaciones: product.variaciones.map((variation) => ({
+                id: variation.id,
+                producto_id: variation.producto_id,
+                tamanio: variation.tamanio,
+                precio: Number(variation.precio),
+                personas: variation.personas,
+            })),
+        }));
 
         return NextResponse.json(products);
     } catch (error) {

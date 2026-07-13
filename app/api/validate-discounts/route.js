@@ -1,13 +1,20 @@
-import { sql } from "@vercel/postgres";
+import { prisma } from "@/lib/prisma";
 
 
 export const POST = async (request) => {
     const { code } = await request.json();
 
     try {
-        const { rows } = await sql`SELECT active, percentage FROM discount_codes WHERE code = ${code}`;
-        if (rows.length > 0 && rows[0].active) {
-            return new Response(JSON.stringify(rows[0]), {
+        const discount = await prisma.discount_codes.findUnique({
+            where: { code },
+            select: {
+                active: true,
+                percentage: true,
+            },
+        });
+
+        if (discount && discount.active) {
+            return new Response(JSON.stringify(discount), {
                 status: 200,
                 headers: {
                     'Content-Type': 'application/json'

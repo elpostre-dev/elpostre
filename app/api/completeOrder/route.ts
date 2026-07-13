@@ -1,7 +1,7 @@
 // app/api/orders/complete.ts
 import { NextRequest, NextResponse } from 'next/server';
-import { sql } from "@vercel/postgres";
 import { requireAdminSession } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 
 export async function POST(request: NextRequest) {
     const unauthorized = await requireAdminSession();
@@ -10,11 +10,10 @@ export async function POST(request: NextRequest) {
     try {
         const { orderId } = await request.json();
 
-        const result = await sql`
-            UPDATE orders
-            SET completed = true
-            WHERE order_id = ${orderId}
-        `;
+        await prisma.orders.update({
+            where: { order_id: orderId },
+            data: { completed: true },
+        });
 
         return NextResponse.json({ success: true });
     } catch (error) {
