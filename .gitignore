@@ -39,5 +39,3 @@ next-env.d.ts
 /scripts
 
 createSuperUser.js
-
-AGENTS.md
