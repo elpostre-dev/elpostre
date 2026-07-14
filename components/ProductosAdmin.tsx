@@ -1,136 +1,295 @@
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
-import { Table, TableBody } from "@/components/ui/table"
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
+import { ArrowDown, ArrowUp, Edit2, Plus } from "lucide-react";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import CategoryEditDialog from "@/components/admin/catalog/CategoryEditDialog";
+import ProductDialog from "@/components/admin/catalog/ProductDialog";
 import ProductosAdminItem from "./ProductosAdminItem";
-
-interface ProductVariation {
-    id: number;
-    producto_id: number;
-    tamanio: string;
-    precio: number;
-    personas: string;
-}
-
-interface Product {
-    id: number;
-    nombre: string;
-    descripcion: string;
-    categoria_id: number;
-    categoria_nombre: string;
-    fotos: string[];
-    temporada: string;
-    activo: boolean;
-    en_venta: boolean;
-    variaciones: ProductVariation[]; // Include variations
-}
+import { useCategories } from "@/components/admin/catalog/useCategories";
+import type { Category, Product } from "@/components/admin/catalog/types";
 
 export default function ProductosAdmin() {
-    const categories = [
-        { id: 1, nombre: "Pasteles" },
-        { id: 2, nombre: "Pays" },
-        { id: 3, nombre: "Brownies" },
-        { id: 4, nombre: "Galletas" },
-        { id: 5, nombre: "Keto" },
-        { id: 6, nombre: "Muffins y Panqués" },
-        { id: 7, nombre: "Individuales" },
-        { id: 8, nombre: "Temporada" },
+  const { categories, loading, error, refreshCategories } = useCategories();
+  const [openCategory, setOpenCategory] = useState<string>("");
+  const [productsByCategory, setProductsByCategory] = useState<Record<number, Product[]>>({});
+  const [loadingByCategory, setLoadingByCategory] = useState<Record<number, boolean>>({});
+  const [errorByCategory, setErrorByCategory] = useState<Record<number, string | null>>({});
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false);
+  const [isCreateCategoryDialogOpen, setIsCreateCategoryDialogOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [isEditProductDialogOpen, setIsEditProductDialogOpen] = useState(false);
+  const [isCreateProductDialogOpen, setIsCreateProductDialogOpen] = useState(false);
+
+  const fetchProductsForCategory = async (categoryId: number, force = false) => {
+    if (!force && (productsByCategory[categoryId] || loadingByCategory[categoryId])) return;
+    setLoadingByCategory((prev) => ({ ...prev, [categoryId]: true }));
+    setErrorByCategory((prev) => ({ ...prev, [categoryId]: null }));
+    try {
+      const response = await fetch(`/api/products?categoryId=${categoryId}`, { cache: "no-store" });
+      if (!response.ok) {
+        throw new Error("Failed to load category products");
+      }
+      const products: Product[] = await response.json();
+      setProductsByCategory((prev) => ({ ...prev, [categoryId]: products }));
+    } catch (err) {
+      console.error("Error fetching category products:", err);
+      setErrorByCategory((prev) => ({ ...prev, [categoryId]: "No se pudieron cargar los productos." }));
+    } finally {
+      setLoadingByCategory((prev) => ({ ...prev, [categoryId]: false }));
+    }
+  };
+
+  useEffect(() => {
+    if (!openCategory) return;
+    const categoryId = Number.parseInt(openCategory, 10);
+    if (!Number.isFinite(categoryId)) return;
+    fetchProductsForCategory(categoryId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openCategory]);
+
+  const moveCategory = async (category: Category, direction: "up" | "down") => {
+    const ordered = [...categories].sort((a, b) => a.orden - b.orden);
+    const index = ordered.findIndex((item) => item.id === category.id);
+    if (index < 0) return;
+    const targetIndex = direction === "up" ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= ordered.length) return;
+
+    const target = ordered[targetIndex];
+    const payload = [
+      { id: category.id, orden: target.orden },
+      { id: target.id, orden: category.orden },
     ];
 
-    const [openCategory, setOpenCategory] = useState<string>("");
-    const [categoryProducts, setCategoryProducts] = useState<Record<number, Product[]>>({});
-    const [loadingByCategory, setLoadingByCategory] = useState<Record<number, boolean>>({});
-    const [errorByCategory, setErrorByCategory] = useState<Record<number, string | null>>({});
+    try {
+      const response = await fetch("/api/categories/reorder", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: payload }),
+      });
+      if (!response.ok) throw new Error("Failed to reorder categories");
+      await refreshCategories();
+    } catch (err) {
+      console.error("Error reordering categories:", err);
+    }
+  };
 
-    const fetchProductsForCategory = async (categoryId: number) => {
-        setLoadingByCategory((prev) => ({ ...prev, [categoryId]: true }));
-        setErrorByCategory((prev) => ({ ...prev, [categoryId]: null }));
+  const openEditCategoryDialog = (category: Category) => {
+    setEditingCategory(category);
+    setIsCategoryDialogOpen(true);
+  };
 
-        try {
-            const response = await fetch(`/api/products?categoryId=${categoryId}`, { cache: "no-store" });
-            if (!response.ok) {
-                throw new Error(`Error loading category ${categoryId}`);
-            }
+  const openEditProductDialog = (product: Product) => {
+    setEditingProduct(product);
+    setIsEditProductDialogOpen(true);
+  };
 
-            const products: Product[] = await response.json();
-            setCategoryProducts((prev) => ({ ...prev, [categoryId]: products }));
-        } catch (error) {
-            console.error("Error fetching products by category:", error);
-            setErrorByCategory((prev) => ({ ...prev, [categoryId]: "No se pudieron cargar los productos." }));
-        } finally {
-            setLoadingByCategory((prev) => ({ ...prev, [categoryId]: false }));
-        }
-    };
+  const moveProductInCategory = async (categoryId: number, productId: number, direction: "up" | "down") => {
+    try {
+      const response = await fetch("/api/products/reorder", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ categoryId, productId, direction }),
+      });
+      if (!response.ok) {
+        throw new Error("Failed to reorder product");
+      }
+      await fetchProductsForCategory(categoryId, true);
+    } catch (error) {
+      console.error("Error reordering product:", error);
+    }
+  };
 
-    useEffect(() => {
-        if (!openCategory) return;
+  const handleProductSaved = async () => {
+    await refreshCategories();
+    if (openCategory) {
+      const categoryId = Number.parseInt(openCategory, 10);
+      if (Number.isFinite(categoryId)) {
+        await fetchProductsForCategory(categoryId, true);
+      }
+    }
+    if (editingProduct && editingProduct.categoria_id !== Number.parseInt(openCategory, 10)) {
+      await fetchProductsForCategory(editingProduct.categoria_id, true);
+    }
+    setEditingProduct(null);
+  };
 
-        const categoryId = Number.parseInt(openCategory, 10);
-        if (!Number.isFinite(categoryId)) return;
-
-        // Lazy-load once per category to avoid rendering/fetching all thumbnails at once.
-        if (categoryProducts[categoryId] || loadingByCategory[categoryId]) {
-            return;
-        }
-
-        fetchProductsForCategory(categoryId);
-    }, [openCategory, categoryProducts, loadingByCategory]);
-
-
-    return (
-        <div className="container py-8 mb-10">
-
-            {/* titulo */}
-            <h2 className="text-3xl md:text-4xl font-semibold pb-5 md:pb-7">Productos</h2>
-
-            <Accordion
-                type="single"
-                collapsible
-                className="w-full space-y-2"
-                value={openCategory}
-                onValueChange={setOpenCategory}
-            >
-                {categories.map((category) => {
-                    const products = categoryProducts[category.id] ?? [];
-                    const isLoading = loadingByCategory[category.id];
-                    const error = errorByCategory[category.id];
-
-                    return (
-                        <AccordionItem value={String(category.id)} key={category.id} className="border-none">
-                            <AccordionTrigger className="text-left border border-gray-300 rounded-xl px-5 py-4 my-2 shadow-sm bg-white hover:bg-gray-50 data-[state=open]:rounded-b-none">
-                                <span className="font-medium">{category.nombre}</span>
-                            </AccordionTrigger>
-
-                            <AccordionContent className="rounded-b-xl border border-t-0 border-gray-300 bg-white px-2 pb-2">
-                                {isLoading ? (
-                                    <div className="h-24 flex items-center justify-center">
-                                        <div role="status" className="flex flex-col items-center justify-center gap-2">
-                                            <svg aria-hidden="true" className="w-6 h-6 text-gray-200 animate-spin fill-blue-600" viewBox="0 0 100 101" xmlns="http://www.w3.org/2000/svg">
-                                                <path d="M100 50.5908C100 78.2051 77.6142 100.591 50 100.591C22.3858 100.591 0 78.2051 0 50.5908C0 22.9766 22.3858 0.59082 50 0.59082C77.6142 0.59082 100 22.9766 100 50.5908ZM9.08144 50.5908C9.08144 73.1895 27.4013 91.5094 50 91.5094C72.5987 91.5094 90.9186 73.1895 90.9186 50.5908C90.9186 27.9921 72.5987 9.67226 50 9.67226C27.4013 9.67226 9.08144 27.9921 9.08144 50.5908Z" fill="currentColor" />
-                                                <path d="M93.9676 39.0409C96.393 38.4038 97.8624 35.9116 97.0079 33.5539C95.2932 28.8227 92.871 24.3692 89.8167 20.348C85.8452 15.1192 80.8826 10.7238 75.2124 7.41289C69.5422 4.10194 63.2754 1.94025 56.7698 1.05124C51.7666 0.367541 46.6976 0.446843 41.7345 1.27873C39.2613 1.69328 37.813 4.19778 38.4501 6.62326C39.0873 9.04874 41.5694 10.4717 44.0505 10.1071C47.8511 9.54855 51.7191 9.52689 55.5402 10.0491C60.8642 10.7766 65.9928 12.5457 70.6331 15.2552C75.2735 17.9648 79.3347 21.5619 82.5849 25.841C84.9175 28.9121 86.7997 32.2913 88.1811 35.8758C89.083 38.2158 91.5421 39.6781 93.9676 39.0409Z" fill="currentFill" />
-                                            </svg>
-                                            <span className="text-xs text-gray-500">Cargando productos...</span>
-                                        </div>
-                                    </div>
-                                ) : error ? (
-                                    <div className="p-4 text-sm text-red-600">{error}</div>
-                                ) : products.length === 0 ? (
-                                    <div className="p-4 text-sm text-gray-500">No hay productos en esta categoría.</div>
-                                ) : (
-                                    <div className="overflow-x-auto rounded-lg">
-                                        <Table>
-                                            <TableBody>
-                                                {products.map((prod) => (
-                                                    <ProductosAdminItem key={prod.id} p={prod} />
-                                                ))}
-                                            </TableBody>
-                                        </Table>
-                                    </div>
-                                )}
-                            </AccordionContent>
-                        </AccordionItem>
-                    );
-                })}
-            </Accordion>
+  return (
+    <div className="container py-8 mb-10">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-3xl md:text-4xl font-semibold">Productos y categorías</h2>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setIsCreateCategoryDialogOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" />
+            Nueva categoría
+          </Button>
+          <Button onClick={() => setIsCreateProductDialogOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" />
+            Nuevo producto
+          </Button>
         </div>
-    );
+      </div>
+
+      {loading ? (
+        <div className="rounded border bg-white p-6 text-sm text-gray-500">Cargando categorías...</div>
+      ) : error ? (
+        <div className="rounded border bg-white p-6 text-sm text-red-600">{error}</div>
+      ) : (
+        <Accordion
+          type="single"
+          collapsible
+          className="w-full space-y-2"
+          value={openCategory}
+          onValueChange={setOpenCategory}
+        >
+          {categories.map((category) => {
+            const products = productsByCategory[category.id] ?? [];
+            const isLoadingProducts = loadingByCategory[category.id];
+            const categoryError = errorByCategory[category.id];
+            return (
+              <AccordionItem value={String(category.id)} key={category.id} className="border-none">
+                <AccordionTrigger className="rounded-xl border border-gray-300 bg-white px-4 py-4 text-left shadow-sm data-[state=open]:rounded-b-none">
+                  <div className="flex w-full flex-wrap items-center justify-between gap-3 pr-2">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline">#{category.orden}</Badge>
+                      <span className="font-semibold">{category.nombre}</span>
+                      <Badge className={category.visible ? "bg-green-500" : "bg-gray-500"}>
+                        {category.visible ? "Visible" : "Oculta"}
+                      </Badge>
+                      <Badge variant="outline">{category.productCount} productos</Badge>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          moveCategory(category, "up");
+                        }}
+                        aria-label={`Subir categoría ${category.nombre}`}
+                      >
+                        <ArrowUp className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          moveCategory(category, "down");
+                        }}
+                        aria-label={`Bajar categoría ${category.nombre}`}
+                      >
+                        <ArrowDown className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          openEditCategoryDialog(category);
+                        }}
+                      >
+                        <Edit2 className="mr-1 h-4 w-4" />
+                        Editar
+                      </Button>
+                    </div>
+                  </div>
+                </AccordionTrigger>
+                <AccordionContent className="rounded-b-xl border border-t-0 border-gray-300 bg-white px-2 pb-2">
+                  {isLoadingProducts ? (
+                    <div className="p-4 text-sm text-gray-500">Cargando productos...</div>
+                  ) : categoryError ? (
+                    <div className="p-4 text-sm text-red-600">{categoryError}</div>
+                  ) : products.length === 0 ? (
+                    <div className="p-4 text-sm text-gray-500">No hay productos en esta categoría.</div>
+                  ) : (
+                    <div className="overflow-x-auto rounded-lg">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Producto</TableHead>
+                            <TableHead>Orden</TableHead>
+                            <TableHead>Categoría</TableHead>
+                            <TableHead>Variaciones</TableHead>
+                            <TableHead>Visible</TableHead>
+                            <TableHead>Venta</TableHead>
+                            <TableHead>Temporada</TableHead>
+                            <TableHead className="text-right">Acciones</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {products.map((product, index) => (
+                            <ProductosAdminItem
+                              key={product.id}
+                              product={product}
+                              canMoveUp={index > 0}
+                              canMoveDown={index < products.length - 1}
+                              onMoveUp={() => moveProductInCategory(category.id, product.id, "up")}
+                              onMoveDown={() => moveProductInCategory(category.id, product.id, "down")}
+                              onEdit={openEditProductDialog}
+                            />
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </AccordionContent>
+              </AccordionItem>
+            );
+          })}
+        </Accordion>
+      )}
+
+      <CategoryEditDialog
+        category={editingCategory}
+        mode="edit"
+        maxOrder={Math.max(1, categories.length)}
+        open={isCategoryDialogOpen}
+        onOpenChange={setIsCategoryDialogOpen}
+        onUpdated={async () => {
+          await refreshCategories();
+          if (openCategory) {
+            const categoryId = Number.parseInt(openCategory, 10);
+            if (Number.isFinite(categoryId)) {
+              await fetchProductsForCategory(categoryId, true);
+            }
+          }
+        }}
+      />
+
+      <CategoryEditDialog
+        category={null}
+        mode="create"
+        maxOrder={Math.max(1, categories.length + 1)}
+        open={isCreateCategoryDialogOpen}
+        onOpenChange={setIsCreateCategoryDialogOpen}
+        onUpdated={refreshCategories}
+      />
+
+      <ProductDialog
+        mode="create"
+        open={isCreateProductDialogOpen}
+        onOpenChange={setIsCreateProductDialogOpen}
+        categories={categories}
+        onSaved={handleProductSaved}
+      />
+
+      <ProductDialog
+        mode="edit"
+        open={isEditProductDialogOpen}
+        onOpenChange={setIsEditProductDialogOpen}
+        categories={categories}
+        initialProduct={editingProduct}
+        onSaved={handleProductSaved}
+      />
+    </div>
+  );
 }

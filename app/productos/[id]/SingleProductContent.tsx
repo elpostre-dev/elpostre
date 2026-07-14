@@ -51,6 +51,7 @@ interface Product {
     descripcion: string;
     categoria_id: number;
     categoria_nombre: string;
+    categoria_slug?: string;
     fotos: string[];
     temporada: string;
     activo: boolean;
@@ -86,23 +87,14 @@ export default function SingleProduct({ originalProduct }: { originalProduct: Pr
             setTamanio(originalProduct.variaciones[0].tamanio);
             setVariacion(originalProduct.variaciones[0]);
             setProductName(originalProduct.nombre);
-            if (originalProduct.categoria_id == 1) {
-                setCategoria("pasteles");
-            } else if (originalProduct.categoria_id == 2) {
-                setCategoria("pays");
-            } else if (originalProduct.categoria_id == 3) {
-                setCategoria("brownies");
-            } else if (originalProduct.categoria_id == 4) {
-                setCategoria("galletas");
-            } else if (originalProduct.categoria_id == 5) {
-                setCategoria("keto");
-            } else if (originalProduct.categoria_id == 6) {
-                setCategoria("muffins-panques");
-            } else if (originalProduct.categoria_id == 7) {
-                setCategoria("individuales");
-            } else if (originalProduct.categoria_id == 8) {
-                setCategoria("temporada");
-            }
+            const fallbackSlug = originalProduct.categoria_nombre
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .toLowerCase()
+                .trim()
+                .replace(/[^a-z0-9]+/g, "-")
+                .replace(/^-+|-+$/g, "");
+            setCategoria(originalProduct.categoria_slug || fallbackSlug);
         } else {
             setProductoCargado(true);
             setProducto(null);
@@ -210,7 +202,7 @@ export default function SingleProduct({ originalProduct }: { originalProduct: Pr
                                     <BreadcrumbSeparator />
                                     <BreadcrumbItem>
                                         <BreadcrumbLink asChild>
-                                            <Link href={`/productos/${categoria}`}>{producto.categoria_nombre}</Link>
+                                            <Link href={`/productos/categoria/${categoria}`}>{producto.categoria_nombre}</Link>
                                         </BreadcrumbLink>
                                     </BreadcrumbItem>
                                     <BreadcrumbSeparator />

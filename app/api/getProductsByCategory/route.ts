@@ -29,23 +29,39 @@ export async function GET(req: NextRequest) {
     try {
         const { searchParams } = new URL(req.url);
         const categoryId = searchParams.get('categoryId');
+        const slug = searchParams.get('slug');
 
-        if (!categoryId) {
-            return NextResponse.json({ error: 'Category ID is required' }, { status: 400 });
+        if (!categoryId && !slug) {
+            return NextResponse.json({ error: 'categoryId or slug is required' }, { status: 400 });
         }
-        const numericCategoryId = Number(categoryId);
-        if (!Number.isInteger(numericCategoryId) || numericCategoryId <= 0) {
-            return NextResponse.json({ error: 'Invalid category ID' }, { status: 400 });
+
+        let numericCategoryId: number | null = null;
+        if (categoryId) {
+            const parsedCategoryId = Number(categoryId);
+            if (!Number.isInteger(parsedCategoryId) || parsedCategoryId <= 0) {
+                return NextResponse.json({ error: 'Invalid category ID' }, { status: 400 });
+            }
+            numericCategoryId = parsedCategoryId;
+        }
+
+        const category = await prisma.categorias.findFirst({
+            where: numericCategoryId
+                ? { id: numericCategoryId, visible: true }
+                : { slug: String(slug), visible: true },
+            select: { id: true, nombre: true, slug: true },
+        });
+        if (!category) {
+            return NextResponse.json({ error: 'Category not found' }, { status: 404 });
         }
 
         const productos = await prisma.productos.findMany({
-            where: { categoria_id: numericCategoryId },
+            where: { categoria_id: category.id, activo: true },
             include: {
                 variaciones: {
                     orderBy: { id: 'asc' },
                 },
             },
-            orderBy: { id: 'asc' },
+            orderBy: [{ orden_categoria: 'asc' }, { id: 'asc' }],
         });
 
         const products: Product[] = productos.map((product) => ({
@@ -66,6 +82,13 @@ export async function GET(req: NextRequest) {
                 personas: variation.personas,
             })),
         }));
+
+        if (slug) {
+            return NextResponse.json({
+                category,
+                products,
+            });
+        }
 
         return NextResponse.json(products);
     } catch (error) {

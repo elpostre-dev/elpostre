@@ -15,6 +15,7 @@ interface Product {
     descripcion: string;
     categoria_id: number;
     categoria_nombre: string;
+    categoria_slug: string;
     fotos: string[];
     temporada: string | null;
     activo: boolean;
@@ -41,6 +42,9 @@ export async function GET(req: NextRequest) {
         const product = await prisma.productos.findUnique({
             where: { id: numericProductId },
             include: {
+                categorias: {
+                    select: { slug: true },
+                },
                 variaciones: {
                     orderBy: { id: 'asc' },
                 },
@@ -57,6 +61,7 @@ export async function GET(req: NextRequest) {
             descripcion: product.descripcion,
             categoria_id: product.categoria_id,
             categoria_nombre: product.categoria_nombre,
+            categoria_slug: product.categorias.slug,
             fotos: product.fotos ?? [],
             temporada: product.temporada,
             activo: product.activo ?? true,

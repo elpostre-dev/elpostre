@@ -34,12 +34,23 @@ interface Product {
   variaciones: ProductVariation[]; // Include variations
 }
 
+interface CategoryItem {
+  id: number;
+  nombre: string;
+  slug: string;
+  imagen_url: string | null;
+  orden: number;
+  visible: boolean;
+}
+
 
 export default function Home() {
 
   const bestsellerIds = [2, 29, 35, 37]; // IDs of bestsellers
   const [bestsellers, setBestsellers] = useState<Product[]>([]);
+  const [categoryItems, setCategoryItems] = useState<CategoryItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [categoriesLoading, setCategoriesLoading] = useState<boolean>(true);
 
   // Get bestsellers
   useEffect(() => {
@@ -64,48 +75,21 @@ export default function Home() {
     fetchBestsellers();
   }, []);
 
-  const categoryItem = [
-    {
-      name: "Pasteles",
-      href: "/productos/pasteles",
-      imageUrl: "/categorias/pastel-categoria.jpg",
-    },
-    {
-      name: "Pays",
-      href: "/productos/pays",
-      imageUrl: "/categorias/pay-categoria.jpg",
-    },
-    {
-      name: "Brownies",
-      href: "/productos/brownies",
-      imageUrl: "/categorias/brownies-categoria.jpg",
-    },
-    {
-      name: "Galletas",
-      href: "/productos/galletas",
-      imageUrl: "/categorias/galletas-categoria.jpg",
-    },
-    {
-      name: "Keto",
-      href: "/productos/keto",
-      imageUrl: "/categorias/keto-categoria.jpg",
-    },
-    {
-      name: "Muffins y Panqués",
-      href: "/productos/muffins-panques",
-      imageUrl: "/categorias/muffinspanques-categoria.jpg",
-    },
-    {
-      name: "Individuales",
-      href: "/productos/individuales",
-      imageUrl: "/categorias/individuales-categoria.jpg",
-    },
-    {
-      name: "Temporada",
-      href: "/productos/temporada",
-      imageUrl: "/categorias/temporada-categoria.jpg",
-    }
-  ];
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const res = await fetch("/api/categories");
+        if (!res.ok) throw new Error("Failed to fetch categories");
+        const data: CategoryItem[] = await res.json();
+        setCategoryItems(data);
+      } catch (error) {
+        console.error("Error fetching categories:", error);
+      } finally {
+        setCategoriesLoading(false);
+      }
+    };
+    fetchCategories();
+  }, []);
 
 
   return (
@@ -141,15 +125,18 @@ export default function Home() {
             <div className="flex flex-col jusitfy-center items-center space-y-10">
 
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 w-full">
-                {categoryItem.map((item, index) => (
+                {categoryItems.map((item) => (
                   <CategoryCard
-                    key={index}
-                    name={item.name}
-                    href={item.href}
-                    imageUrl={item.imageUrl}
+                    key={item.id}
+                    name={item.nombre}
+                    href={`/productos/categoria/${item.slug}`}
+                    imageUrl={item.imagen_url || "/placeholder.svg"}
                   />
                 ))}
               </div>
+              {!categoriesLoading && categoryItems.length === 0 && (
+                <p className="text-mainRojo-100">No hay categorías disponibles por ahora.</p>
+              )}
 
             </div>
           </div>
