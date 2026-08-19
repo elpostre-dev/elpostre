@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 import { CartProvider } from "@/lib/CartContext";
 
@@ -31,6 +32,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
+      <head>
+        <Script async src="https://t.contentsquare.net/uxa/36a85b97dc953.js" />
+      </head>
       <CartProvider>
         <body className={inter.className}>{children}</body>
       </CartProvider>
