@@ -70,8 +70,13 @@ export default function PublicImage({
     const isRemoteStringSrc =
         typeof props.src === "string" &&
         (props.src.startsWith("http://") || props.src.startsWith("https://"));
+    const isSvgSrc =
+        typeof props.src === "string" && /\.svg(?:[?#]|$)/i.test(props.src);
+    // SVGs are rejected by the optimizer (no `dangerouslyAllowSVG`) and are tiny anyway.
     const isSupabaseSrc =
-        isRemoteStringSrc && /^https:\/\/[^/]+\.supabase\.co\//.test(props.src as string);
+        isRemoteStringSrc &&
+        !isSvgSrc &&
+        /^https:\/\/[^/]+\.supabase\.co\//.test(props.src as string);
 
     // Supabase images MUST go through `/_next/image`: Vercel resizes and caches them,
     // so visitors never download full-size originals from Supabase (cached egress quota).

@@ -53,7 +53,8 @@ This went against the "Image Limits Playbook" already in `AGENTS.md`, which says
 |---|---|
 | `components/PublicImage.tsx` | Supabase URLs (`*.supabase.co`) now go through `/_next/image` again. Only `/public` files and non-Supabase remote hosts skip the optimizer. Default `quality={85}`. |
 | `next.config.mjs` | `minimumCacheTTL: 2678400` (31 days). `formats: ['image/webp']` (no AVIF, which would double the number of resized copies). Trimmed `deviceSizes: [640, 828, 1080, 1200, 1920]` and `imageSizes: [64, 128, 256, 384]` so Vercel makes fewer resized copies. |
-| `app/api/uploadImage/route.ts` | New uploads are processed with `sharp`: EXIF auto-rotate, resized to fit within 2000×2000 px, converted to WebP at quality 85, and stored with `cacheControl: '31536000'` (1 year). The filename gets a random suffix to avoid collisions when several files are uploaded at once. Non-photo types (SVG/GIF) and processing failures fall back to the original file. |
+| `app/api/uploadImage/route.ts` | New uploads are processed with `sharp`: EXIF auto-rotate, resized to fit within 2000×2000 px, converted to WebP at quality 85, and stored with `cacheControl: '31536000'` (1 year). The filename gets a random suffix to avoid collisions when several files are uploaded at once. Non-photo types (SVG/GIF) and processing failures fall back to the original file, saved **with its real extension** (e.g. `.svg`). |
+| `components/PublicImage.tsx` (PR review follow-up) | URLs ending in `.svg` skip the optimizer. The optimizer rejects SVG by default, so uploaded SVGs would otherwise show "Sin imagen" on the storefront. Any SVG uploaded *before* this change has no extension and would still be rejected; re-upload it through the admin if one exists. |
 | `package.json` | Added `sharp@^0.33.5`. |
 | `AGENTS.md` | Added these rules to the "Image Limits Playbook". |
 

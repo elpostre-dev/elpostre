@@ -9,6 +9,19 @@ const MAX_DIMENSION = 2000;
 const RESIZABLE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/avif', 'image/tiff']);
 
 /**
+ * Extensions for files stored as-is. The extension matters: `next/image` (and `PublicImage`)
+ * skip the optimizer for `.svg` URLs, which the optimizer would otherwise reject.
+ */
+const PASSTHROUGH_EXTENSIONS: Record<string, string> = {
+    'image/svg+xml': '.svg',
+    'image/gif': '.gif',
+    'image/jpeg': '.jpg',
+    'image/png': '.png',
+    'image/webp': '.webp',
+    'image/avif': '.avif',
+};
+
+/**
  * Resize to at most 2000px and convert to WebP before storing, so Supabase never holds
  * multi-MB camera originals. Falls back to the original file if processing fails
  * or the type is not a raster photo (e.g. SVG, GIF).
@@ -16,7 +29,7 @@ const RESIZABLE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image
 async function prepareImage(file: File): Promise<{ body: Buffer; contentType: string; extension: string }> {
     const original = Buffer.from(await file.arrayBuffer());
     if (!RESIZABLE_TYPES.has(file.type)) {
-        return { body: original, contentType: file.type, extension: '' };
+        return { body: original, contentType: file.type, extension: PASSTHROUGH_EXTENSIONS[file.type] ?? '' };
     }
     try {
         const body = await sharp(original)
@@ -27,7 +40,7 @@ async function prepareImage(file: File): Promise<{ body: Buffer; contentType: st
         return { body, contentType: 'image/webp', extension: '.webp' };
     } catch (err) {
         console.error('Image processing failed, uploading original:', err);
-        return { body: original, contentType: file.type, extension: '' };
+        return { body: original, contentType: file.type, extension: PASSTHROUGH_EXTENSIONS[file.type] ?? '' };
     }
 }
 
