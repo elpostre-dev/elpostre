@@ -77,6 +77,8 @@ npm run prisma:migrate:deploy # apply committed migrations
 
 - **Vercel transformation cap awareness** — public pages can use `next/image`, but keep rendered sizes stable (`width`/`height` + `sizes`) to reduce unique image transformations.
 - **Supabase cached egress awareness** — avoid `unoptimized` for high-traffic storefront cards, because it can force downloading full-size originals directly from Supabase.
+- **`PublicImage` routes Supabase URLs through the optimizer by default** — do not reintroduce a blanket "remote → unoptimized" bypass; it exhausted the Supabase Free cached-egress quota (402 errors, images stop loading). `next.config.mjs` sets a 31-day `minimumCacheTTL`, WebP only, and trimmed `deviceSizes`/`imageSizes` to limit Vercel transformations.
+- **Uploads are resized server-side** — `/api/uploadImage` uses `sharp` to cap images at 2000px, convert to WebP, and set a 1-year `cacheControl`. Every upload gets a unique filename, so admin image changes are visible immediately; never overwrite an existing storage path in place (it would be served stale from cache).
 - **Admin reliability priority** — admin product thumbnails should not depend on Vercel image transformations; prefer lazy-loaded fixed-size thumbnails with explicit loading/error states.
 - **Lazy-load by interaction** — on `/admin`, fetch category products only when an accordion section is opened to prevent loading every thumbnail at once.
 - **Error handling** — where images are operationally important (admin/product management), include visual fallback and retry so missing images are explicit, not silent.

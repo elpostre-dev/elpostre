@@ -70,14 +70,23 @@ export default function PublicImage({
     const isRemoteStringSrc =
         typeof props.src === "string" &&
         (props.src.startsWith("http://") || props.src.startsWith("https://"));
+    const isSvgSrc =
+        typeof props.src === "string" && /\.svg(?:[?#]|$)/i.test(props.src);
+    // SVGs are rejected by the optimizer (no `dangerouslyAllowSVG`) and are tiny anyway.
+    const isSupabaseSrc =
+        isRemoteStringSrc &&
+        !isSvgSrc &&
+        /^https:\/\/[^/]+\.supabase\.co\//.test(props.src as string);
 
-    // Public files: skip `/_next/image` (same as remote bypass) and do not wait on
-    // `onLoad` for a spinner — `next/image` often omits `onLoad` for cached /public assets,
-    // which used to leave the overlay up forever.
+    // Supabase images MUST go through `/_next/image`: Vercel resizes and caches them,
+    // so visitors never download full-size originals from Supabase (cached egress quota).
+    // Public files: skip `/_next/image` and do not wait on `onLoad` for a spinner —
+    // `next/image` often omits `onLoad` for cached /public assets.
+    // Other remote hosts are not in `remotePatterns`, so they bypass the optimizer.
     const unoptimizedResolved =
         unoptimized !== undefined
             ? unoptimized
-            : isRemoteStringSrc || staticPublic;
+            : staticPublic || (isRemoteStringSrc && !isSupabaseSrc);
 
     const [isLoaded, setIsLoaded] = useState(staticPublic);
     const [hasError, setHasError] = useState(false);
@@ -117,6 +126,7 @@ export default function PublicImage({
                 </div>
             ) : (
                 <Image
+                    quality={85}
                     {...props}
                     unoptimized={unoptimizedResolved}
                     alt={alt}
