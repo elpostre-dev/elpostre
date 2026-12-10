@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 
 // Legacy URL (kept for the sitemap and old links): renders the shared category view.
 export default function PaysPage() {
-    return <CategoryProductsContent slug="pays" />;
+    return <CategoryProductsContent categoryId={2} fallbackTitle="Pays" />;
 }

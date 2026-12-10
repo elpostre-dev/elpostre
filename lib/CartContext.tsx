@@ -52,8 +52,14 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }, []);
 
     // Single place that persists the cart, after it has been loaded.
+    // Storage can be full or blocked (private mode, quotas): the in-memory cart keeps working.
     useEffect(() => {
-        if (hydrated) localStorage.setItem('cart', JSON.stringify(cart));
+        if (!hydrated) return;
+        try {
+            localStorage.setItem('cart', JSON.stringify(cart));
+        } catch (error) {
+            console.warn('No se pudo guardar el carrito en este navegador:', error);
+        }
     }, [cart, hydrated]);
 
     // All updates are functional, so callbacks kept by toasts/timeouts never use a stale cart.

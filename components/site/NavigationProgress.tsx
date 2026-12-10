@@ -107,9 +107,15 @@ export default function NavigationProgress() {
             setProgress(0.12);
 
             // Decelerating trickle toward 90%: honest motion that never claims to be done.
-            trickle.current = window.setInterval(() => {
-                setProgress((p) => p + (0.9 - p) * 0.08);
-            }, 180);
+            // With reduced motion the bar holds still at a visible mark instead of creeping.
+            const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            if (reduceMotion) {
+                setProgress(0.5);
+            } else {
+                trickle.current = window.setInterval(() => {
+                    setProgress((p) => p + (0.9 - p) * 0.08);
+                }, 180);
+            }
 
             timers.current.push(window.setTimeout(() => setSlow(true), SLOW_AFTER_MS));
             timers.current.push(window.setTimeout(finish, GIVE_UP_AFTER_MS));

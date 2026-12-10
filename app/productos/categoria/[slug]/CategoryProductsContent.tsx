@@ -55,7 +55,17 @@ function groupBySeason(products: Product[]) {
   return groups;
 }
 
-export default function CategoryProductsContent({ slug }: { slug: string }) {
+/**
+ * Pass `slug` for /productos/categoria/[slug]. The legacy category routes
+ * (/productos/pasteles, /productos/individuales…) pass a stable `categoryId`
+ * instead, because slugs are editable in the admin and differ between
+ * databases (e.g. "copitas" vs "individuales").
+ */
+type CategoryProductsContentProps =
+  | { slug: string; categoryId?: never; fallbackTitle?: string }
+  | { categoryId: number; slug?: never; fallbackTitle: string };
+
+export default function CategoryProductsContent({ slug, categoryId, fallbackTitle }: CategoryProductsContentProps) {
   const [products, setProducts] = useState<Product[]>([]);
   const [categoryName, setCategoryName] = useState<string>("");
   const [state, setState] = useState<LoadState>("loading");
@@ -64,29 +74,41 @@ export default function CategoryProductsContent({ slug }: { slug: string }) {
     const fetchProducts = async () => {
       setState("loading");
       try {
-        const res = await fetch(`/api/getProductsByCategory?slug=${encodeURIComponent(slug)}`);
+        const query = categoryId != null
+          ? `categoryId=${categoryId}`
+          : `slug=${encodeURIComponent(slug ?? "")}`;
+        const res = await fetch(`/api/getProductsByCategory?${query}`);
         if (res.status === 404) {
           setState("not-found");
           return;
         }
         if (!res.ok) {
-          throw new Error(`Failed to fetch products for category slug ${slug}`);
+          throw new Error(`Failed to fetch products for category ${query}`);
         }
 
-        const data: CategoryResponse = await res.json();
-        setCategoryName(data.category.nombre);
-        setProducts(data.products);
+        // Slug lookups return { category, products }; categoryId lookups return the bare product list.
+        const data: CategoryResponse | Product[] = await res.json();
+        if (Array.isArray(data)) {
+          setCategoryName(fallbackTitle ?? "");
+          setProducts(data);
+        } else {
+          setCategoryName(data.category.nombre);
+          setProducts(data.products);
+        }
         setState("ready");
       } catch (error) {
-        console.error("Error fetching products by category slug:", error);
+        console.error("Error fetching products by category:", error);
         setState("error");
       }
     };
 
     fetchProducts();
-  }, [slug]);
+  }, [slug, categoryId, fallbackTitle]);
 
-  const title = categoryName || slug.replace(/-/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+  const title =
+    categoryName ||
+    fallbackTitle ||
+    (slug ?? "").replace(/-/g, " ").replace(/^\w/, (c) => c.toUpperCase());
   const crumbs = [
     { label: "Inicio", href: "/" },
     { label: "Productos", href: "/#productos" },
