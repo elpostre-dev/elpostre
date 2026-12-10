@@ -9,23 +9,23 @@ export default function CategoryCard({
     imageUrl: string;
 }) {
     return (
-        <Link href={href} className="relative group flex flex-col items-center w-full hover:cursor-pointer bg-mainRojo-100">
-            <div className="relative w-full" style={{ aspectRatio: '1/1' }}>
+        <Link
+            href={href}
+            className="group flex w-full flex-col items-center rounded-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mainRojo-200 focus-visible:ring-offset-4"
+        >
+            {/* Press feedback is instant (scale on :active); hover lift is gentle and reversible. */}
+            <div className="relative w-full overflow-hidden rounded-[10px] bg-gray-100 shadow-sm transition-[transform,box-shadow] duration-300 ease-out group-hover:-translate-y-1 group-hover:shadow-lg group-active:scale-[0.98] group-active:duration-100 motion-reduce:transform-none motion-reduce:transition-none" style={{ aspectRatio: '257 / 223' }}>
                 <PublicImage
-                    className="object-center object-cover h-full w-full group-hover:opacity-50 transition duration-500"
+                    className="h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.04] motion-reduce:transform-none"
                     src={imageUrl}
-                    alt="categoria"
+                    alt={name}
                     fill
-                    sizes="(min-width: 1024px) 25vw, 50vw"
+                    sizes="(min-width: 1024px) 257px, 50vw"
                 />
             </div>
-            <div className="absolute bottom-0 w-full">
-                <button className="text-center text-xl uppercase focus:outline-none z-10 w-full py-2 lg:py-2 md:py-4 sm:py-4 bg-mainRosa-100 group-hover:bg-mainRojo-100 group-hover:text-white transition duration-500 text-mainRojo-100" style={{ fontWeight: 'bold' }}>
-                    {name}
-                </button>
-            </div>
+            <span className="mt-3 text-center font-poppins text-base font-bold uppercase leading-tight tracking-[-0.07em] text-mainRojo-200 sm:text-xl">
+                {name}
+            </span>
         </Link>
-
-
     )
 }

@@ -4,15 +4,16 @@ import NavBar from "../../components/Navbar";
 import { useCart } from "@/lib/CartContext";
 import Footer from "@/components/Footer";
 import Link from "next/link";
-import PublicImage from "@/components/PublicImage";
 
-import { ToastContainer, toast } from 'react-toastify';
+import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
 import CartItemProduct from "@/components/CartItemProduct";
-import { formatCurrency } from "@/lib/utils";
-import { useState, useEffect, use } from "react";
-import { cn } from "@/lib/utils"
+import StatusMessage from "@/components/site/StatusMessage";
+import Spinner from "@/components/site/Spinner";
+import { formatCurrency, cn } from "@/lib/utils";
+import { btnGhost, btnPrimary, focusRing, inputBase, inputError, label as labelCls, titleXL } from "@/lib/ui";
+import { useState, useEffect, useRef } from "react";
 
 import { loadStripe } from "@stripe/stripe-js";
 
@@ -30,13 +31,6 @@ import {
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 
-import {
-    Collapsible,
-    CollapsibleContent,
-    CollapsibleTrigger,
-} from "@/components/ui/collapsible"
-
-import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import {
     Popover,
@@ -49,7 +43,6 @@ import {
     SelectContent,
     SelectGroup,
     SelectItem,
-    SelectLabel,
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select"
@@ -61,19 +54,122 @@ import { formatInTimeZone } from 'date-fns-tz'
 import { es } from 'date-fns/locale'; // Importa el locale español
 
 
+const horas = [
+    // "11:00 AM - 12:00 PM",
+    "12:00 PM - 1:00 PM",
+    "1:00 PM - 2:00 PM",
+    "2:00 PM - 3:00 PM",
+    "3:00 PM - 4:00 PM",
+    "4:00 PM - 5:00 PM",
+    "5:00 PM - 6:00 PM",
+    "6:00 PM - 7:00 PM",
+];
+
+const horasSabado = [
+    // "11:00 AM - 12:00 PM",
+    "12:00 PM - 1:00 PM",
+    "1:00 PM - 2:00 PM",
+    "2:00 PM - 3:00 PM",
+    "3:00 PM - 4:00 PM",
+    "4:00 PM - 5:00 PM",
+    "5:00 PM - 6:00 PM",
+];
+
+const horasDomingo = [
+    "12:00 PM - 1:00 PM",
+    "1:00 PM - 2:00 PM",
+    "2:00 PM - 3:00 PM",
+];
+
+function horasParaFecha(date?: Date) {
+    if (date?.getDay() === 0) return horasDomingo;
+    if (date?.getDay() === 6) return horasSabado;
+    return horas;
+}
+
+function isPickupDateDisabled(date: Date) {
+    const today = new Date();
+    formatInTimeZone(today, 'America/Monterrey', 'yyyy-MM-dd HH:mm:ss zzz');
+
+    const startDate = new Date();
+    startDate.setDate(today.getDate());
+    formatInTimeZone(startDate, 'America/Monterrey', 'yyyy-MM-dd HH:mm:ss zzz');
+
+    const endDate = new Date();
+    endDate.setDate(today.getDate() + 9);
+    formatInTimeZone(endDate, 'America/Monterrey', 'yyyy-MM-dd HH:mm:ss zzz');
+
+    const blockedDates = [
+        new Date(today.getFullYear(), 11, 23), // December 23
+        new Date(today.getFullYear(), 11, 24), // December 24
+        new Date(today.getFullYear(), 11, 25), // December 25
+        new Date(today.getFullYear(), 11, 26), // December 26
+        new Date(today.getFullYear(), 11, 27), // December 27
+        new Date(today.getFullYear(), 11, 28), // December 28
+        new Date(today.getFullYear(), 11, 29), // December 29
+        new Date(today.getFullYear(), 11, 30), // December 30
+        new Date(today.getFullYear(), 11, 31), // December 31
+        new Date(2026, 0, 1),   // January 1
+        new Date(2026, 0, 2),   // January 2
+        new Date(2026, 0, 3),   // January 3
+        new Date(2026, 0, 4),   // January 4
+        new Date(2026, 3, 2),   // April 2
+        new Date(2026, 3, 3),   // April 3
+        new Date(2026, 3, 4),   // April 4
+        new Date(2026, 3, 5),   // April 5
+    ];
+
+    const isBlocked = blockedDates.some(
+        (blockedDate) =>
+            blockedDate.getDate() === date.getDate() &&
+            blockedDate.getMonth() === date.getMonth() &&
+            blockedDate.getFullYear() === date.getFullYear()
+    );
+
+    return date < startDate || date > endDate || isBlocked;
+}
+
+const validateEmail = (email: string) => {
+    const expression = /^(([^<>()\[\]\\.,;:\s@"]+(\.[^<>()\[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/;
+    return expression.test(String(email).toLowerCase());
+};
+
+const validatePhone = (phoneNum: string): boolean => {
+    // Digits, spaces, parentheses and the plus sign; at least 7 digits.
+    const isValid = /^[\d\s()+-]+$/.test(phoneNum);
+    return isValid && phoneNum.replace(/[\s()+-]/g, '').length >= 7;
+};
+
+type FieldKey = 'name' | 'email' | 'phone' | 'pickupPerson' | 'date' | 'pickupTime';
+
+function FieldError({ id, children }: { id: string; children?: string }) {
+    if (!children) return null;
+    return (
+        <p id={id} className="mt-1.5 flex items-center gap-1 text-[13px] text-red-600">
+            <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 shrink-0" aria-hidden>
+                <path fillRule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-8-5a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0v-4.5A.75.75 0 0 1 10 5Zm0 10a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clipRule="evenodd" />
+            </svg>
+            {children}
+        </p>
+    );
+}
+
+const sectionCard = "rounded-2xl border border-black/[0.06] bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:p-7";
+const sectionTitle = "font-poppins text-xl font-bold tracking-[-0.04em] text-gray-900";
+
+
 export default function Carrito() {
 
-    const { getCart, emptyCart, getTotal, getCartQuantity } = useCart();
+    const { getCart, emptyCart, getTotal, getCartQuantity, hydrated } = useCart();
     const cant = getCartQuantity();
     const cartItems = getCart();
     const total = getTotal();
-    const [loadedCart, setLoadedCart] = useState(false);
 
-    const [isCarritoOpen, setIsCarritoOpen] = useState(true);
-    const [isDatosClienteOpen, setIsDatosClienteOpen] = useState(true);
-    const [emptyFieldsError, setEmptyFieldsError] = useState(false);
+    const [submitAttempted, setSubmitAttempted] = useState(false);
     const [loadingFinalizarCompra, setLoadingFinalizarCompra] = useState(false);
+    const [checkoutError, setCheckoutError] = useState('');
     const [discountActive, setDiscountActive] = useState(false);
+    const [touched, setTouched] = useState<Partial<Record<FieldKey, boolean>>>({});
 
     // Codigo de descuento
     const [code, setCode] = useState('');
@@ -85,69 +181,34 @@ export default function Carrito() {
     // Datos del cliente
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
-    const [emailError, setEmailError] = useState(false);
     const [phone, setPhone] = useState('');
-    const [phoneError, setPhoneError] = useState(false);
     const [pickupPerson, setPickupPerson] = useState('');
     const [date, setDate] = useState<Date>()
     const [pickupTime, setPickupTime] = useState('');
     const [messageClient, setMessageClient] = useState('');
+    const [dateOpen, setDateOpen] = useState(false);
 
-    const horas = [
-        // "11:00 AM - 12:00 PM",
-        "12:00 PM - 1:00 PM",
-        "1:00 PM - 2:00 PM",
-        "2:00 PM - 3:00 PM",
-        "3:00 PM - 4:00 PM",
-        "4:00 PM - 5:00 PM",
-        "5:00 PM - 6:00 PM",
-        "6:00 PM - 7:00 PM",
-    ];
+    const fieldRefs = useRef<Partial<Record<FieldKey, HTMLElement | null>>>({});
 
-    const horasSabado = [
-        // "11:00 AM - 12:00 PM",
-        "12:00 PM - 1:00 PM",
-        "1:00 PM - 2:00 PM",
-        "2:00 PM - 3:00 PM",
-        "3:00 PM - 4:00 PM",
-        "4:00 PM - 5:00 PM",
-        "5:00 PM - 6:00 PM",
-    ];
+    // A pickup hour that doesn't exist on the newly chosen day (e.g. 6 PM on Sunday) is cleared.
+    useEffect(() => {
+        if (pickupTime && !horasParaFecha(date).includes(pickupTime)) setPickupTime('');
+    }, [date, pickupTime]);
 
-    const horasDomingo = [
-        "12:00 PM - 1:00 PM",
-        "1:00 PM - 2:00 PM",
-        "2:00 PM - 3:00 PM",
-    ];
-
-    const handleEmailChange = () => {
-        if (validateEmail(email)) {
-            setEmailError(false); // No error
-        } else {
-            setEmailError(true);
-        }
+    const errors: Partial<Record<FieldKey, string>> = {
+        name: name.trim() ? undefined : 'Escribe tu nombre.',
+        email: !email.trim() ? 'Escribe tu correo.' : !validateEmail(email) ? 'Revisa el formato del correo.' : undefined,
+        phone: !phone.trim() ? 'Escribe tu teléfono.' : !validatePhone(phone) ? 'Usa al menos 7 dígitos.' : undefined,
+        pickupPerson: pickupPerson.trim() ? undefined : '¿Quién recogerá el pedido?',
+        date: date ? undefined : 'Elige la fecha de recogida.',
+        pickupTime: pickupTime ? undefined : 'Elige la hora de recogida.',
     };
-
-    const validateEmail = (email: any) => {
-        const expression = /^(([^<>()\[\]\\.,;:\s@"]+(\.[^<>()\[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/;
-        return expression.test(String(email).toLowerCase());
-    };
-
-    const handlePhoneChange = () => {
-        if (validatePhone(phone)) {
-            setPhoneError(false); // No error
-        } else {
-            setPhoneError(true);
-        }
-    };
-
-    const validatePhone = (phoneNum: any): boolean => {
-        // Regular expression to allow digits, spaces, parentheses, and the plus sign
-        const isValid = /^[\d\s()+-]+$/.test(phoneNum);
-        return isValid && phoneNum.replace(/[\s()+-]/g, '').length >= 7;
-    };
+    const order: FieldKey[] = ['name', 'email', 'phone', 'pickupPerson', 'date', 'pickupTime'];
+    const showError = (k: FieldKey) => (submitAttempted || touched[k]) ? errors[k] : undefined;
+    const touch = (k: FieldKey) => setTouched((t) => ({ ...t, [k]: true }));
 
     const validateCode = async () => {
+        if (!code.trim() || searchingDiscount || isCodeValid) return;
         setSearchingDiscount(true);
         try {
             const response = await fetch(`/api/validate-discounts`, {
@@ -160,645 +221,452 @@ export default function Carrito() {
                 setMessage(`Código válido. Descuento del ${data.percentage}% aplicado.`);
                 setIsCodeValid(true);
                 setDiscount(data.percentage / 100);
-                setSearchingDiscount(false);
             } else {
-                setMessage('Código inválido. Intente de nuevo.');
+                setMessage('Código inválido. Intenta de nuevo.');
                 setIsCodeValid(false);
                 setDiscount(0);
-                setSearchingDiscount(false);
             }
-
         } catch (error) {
             console.log('error', error);
+            setMessage('No pudimos validar el código. Revisa tu conexión.');
+        } finally {
+            setSearchingDiscount(false);
         }
     };
-
-    useEffect(() => {
-        if (cartItems) {
-            setLoadedCart(true);
-        }
-    }, []);
-
-    const handleEmptyCart = () => {
-        emptyCart();
-        toast.success("Carrito vaciado", {
-            position: "bottom-right",
-            autoClose: 3000,
-            hideProgressBar: false,
-            closeOnClick: true,
-            pauseOnHover: true,
-            draggable: true,
-            progress: undefined,
-        })
-    };
-
-    // const router = useRouter();
 
     const handleFinalizarCompra = async () => {
+        if (loadingFinalizarCompra) return;
+        setSubmitAttempted(true);
+        setCheckoutError('');
 
-        if (name.length === 0 || email.length === 0 || phone.length === 0 || pickupPerson.length === 0 || !date || pickupTime.length === 0 || emailError || phoneError) {
-            setEmptyFieldsError(true);
-        } else {
-            setEmptyFieldsError(false);
-            setLoadingFinalizarCompra(true);
-            // const formattedDate = '';
-            // if (date) {
-            //     const formattedDate = format(date, "EEEE d 'de' MMMM, yyyy", { locale: es });
-            // }
-            const temp_prods = cartItems.map((item) => {
-                return {
-                    id: item.productId,
-                    nombre: item.nombre,
-                    cantidad: item.cantidad,
-                    precio: item.variacion.precio,
-                    tamanio: item.variacion.tamanio,
-                }
+        const firstInvalid = order.find((k) => errors[k]);
+        if (firstInvalid) {
+            const el = fieldRefs.current[firstInvalid];
+            el?.focus({ preventScroll: true });
+            el?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+            return;
+        }
+
+        setLoadingFinalizarCompra(true);
+        const temp_prods = cartItems.map((item) => {
+            return {
+                id: item.productId,
+                nombre: item.nombre,
+                cantidad: item.cantidad,
+                precio: item.variacion.precio,
+                tamanio: item.variacion.tamanio,
+            }
+        });
+
+        const order_info = {
+            total: total,
+            name,
+            email,
+            phone,
+            pickupPerson,
+            formattedDate: date,
+            pickupTime,
+            messageClient,
+            discount,
+        }
+
+        localStorage.setItem('orderInfo', JSON.stringify(order_info));
+        localStorage.setItem('cartItems', JSON.stringify(temp_prods));
+
+        try {
+            const stripe = await asyncStripe;
+            const res = await fetch(`/api/stripe/session`, {
+                method: "POST",
+                body: JSON.stringify({
+                    products: temp_prods,
+                    orderInfo: order_info,
+                    code,
+                })
             });
 
-            const order_info = {
-                total: total,
-                name,
-                email,
-                phone,
-                pickupPerson,
-                // formattedDate: format(date, "EEEE d 'de' MMMM, yyyy", { locale: es }),
-                formattedDate: date,
-                pickupTime,
-                messageClient,
-                discount,
-            }
+            if (!res.ok) throw new Error(`Stripe session failed (${res.status})`);
 
-            localStorage.setItem('orderInfo', JSON.stringify(order_info));
-            localStorage.setItem('cartItems', JSON.stringify(temp_prods));
+            const { sessionId } = await res.json();
+            if (!stripe) throw new Error("Stripe is null");
 
-            try {
-                const stripe = await asyncStripe;
-                const res = await fetch(`/api/stripe/session`, {
-                    method: "POST",
-                    body: JSON.stringify({
-                        products: temp_prods,
-                        orderInfo: order_info,
-                        code,
-                    })
-                });
-
-                if (res.ok) {
-                    console.log('response is ok')
-                } else {
-                    console.log('response is NOT ok')
-                }
-
-                const { sessionId } = await res.json();
-                if (stripe) {
-                    const { error } = await stripe.redirectToCheckout({ sessionId });
-                    console.log(error);
-                    if (error) {
-                        // router.push("/error");
-                        console.log("Stripe error 1", error.message)
-                    }
-                } else {
-                    console.log("Stripe is null");
-                }
-            } catch (err) {
-                console.log(err);
-                // router.push("/error");
-                console.log("Stripe error 2")
-            }
+            const { error } = await stripe.redirectToCheckout({ sessionId });
+            if (error) throw new Error(error.message);
+        } catch (err) {
+            console.log("Stripe error", err);
+            setCheckoutError('No pudimos abrir el pago. Intenta de nuevo; si el problema sigue, escríbenos por WhatsApp.');
+            setLoadingFinalizarCompra(false);
         }
     }
 
+    const finalTotal = discount > 0 ? total * (1 - discount) : total;
+    const invalidCount = order.filter((k) => errors[k]).length;
 
     return (
-        <main className="flex min-h-screen flex-col">
+        <main className="flex min-h-screen flex-col bg-[#f5f5f7]">
 
-            {/* NAVBAR */}
             <NavBar />
 
+            <ToastContainer position="bottom-center" theme="light" newestOnTop limit={3} />
 
-            {/* MAIN CONTENT */}
-            {/* https://pagedone.io/blocks/e-commerce/shopping-cart */}
-            {loadedCart == false ?
+            {!hydrated ? (
+                <div className="flex flex-1 items-center justify-center py-32">
+                    <Spinner label="Cargando tu carrito…" />
+                </div>
+            ) : cartItems.length === 0 ? (
+                <div className="flex flex-1 bg-white">
+                    <StatusMessage
+                        title="Tu carrito está vacío"
+                        message="Descubre los pasteles, galletas y postres que tenemos para ti."
+                        primary={{ label: "Explorar productos", href: "/#productos" }}
+                    />
+                </div>
+            ) : (
+                <div className="mx-auto w-full max-w-[1200px] px-4 pb-20 pt-8 sm:px-6 sm:pt-10">
 
-                <div className="flex-grow flex items-center justify-center">
-                    <div role="status" className="flex flex-col items-center justify-center">
-                        <svg aria-hidden="true" className="w-8 h-8 text-gray-200 animate-spin dark:text-gray-600 fill-blue-600" viewBox="0 0 100 101" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M100 50.5908C100 78.2051 77.6142 100.591 50 100.591C22.3858 100.591 0 78.2051 0 50.5908C0 22.9766 22.3858 0.59082 50 0.59082C77.6142 0.59082 100 22.9766 100 50.5908ZM9.08144 50.5908C9.08144 73.1895 27.4013 91.5094 50 91.5094C72.5987 91.5094 90.9186 73.1895 90.9186 50.5908C90.9186 27.9921 72.5987 9.67226 50 9.67226C27.4013 9.67226 9.08144 27.9921 9.08144 50.5908Z" fill="currentColor" />
-                            <path d="M93.9676 39.0409C96.393 38.4038 97.8624 35.9116 97.0079 33.5539C95.2932 28.8227 92.871 24.3692 89.8167 20.348C85.8452 15.1192 80.8826 10.7238 75.2124 7.41289C69.5422 4.10194 63.2754 1.94025 56.7698 1.05124C51.7666 0.367541 46.6976 0.446843 41.7345 1.27873C39.2613 1.69328 37.813 4.19778 38.4501 6.62326C39.0873 9.04874 41.5694 10.4717 44.0505 10.1071C47.8511 9.54855 51.7191 9.52689 55.5402 10.0491C60.8642 10.7766 65.9928 12.5457 70.6331 15.2552C75.2735 17.9648 79.3347 21.5619 82.5849 25.841C84.9175 28.9121 86.7997 32.2913 88.1811 35.8758C89.083 38.2158 91.5421 39.6781 93.9676 39.0409Z" fill="currentFill" />
-                        </svg>
-                        <span className="sr-only">Cargando...</span>
+                    <h1 className={titleXL}>Tu pedido</h1>
+                    <p className="mt-1 text-gray-500">Pago en línea, para recoger en tienda.</p>
+
+                    <div className="mt-8 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-8">
+
+                        <div className="space-y-6">
+
+                            {/* CARRITO */}
+                            <section className={sectionCard} aria-labelledby="cart-title">
+                                <div className="flex items-center justify-between gap-3">
+                                    <h2 id="cart-title" className={sectionTitle}>
+                                        Productos <span className="font-normal text-gray-400">({cant})</span>
+                                    </h2>
+                                    <AlertDialog>
+                                        <AlertDialogTrigger asChild>
+                                            <button type="button" className={cn(btnGhost, 'min-h-9 -mr-2 px-3 text-gray-500 hover:bg-red-50 hover:text-red-600')}>
+                                                Vaciar carrito
+                                            </button>
+                                        </AlertDialogTrigger>
+                                        <AlertDialogContent className="max-w-[calc(100vw-2rem)] rounded-2xl sm:max-w-md sm:rounded-2xl">
+                                            <AlertDialogHeader>
+                                                <AlertDialogTitle className="font-poppins tracking-[-0.03em]">¿Vaciar el carrito?</AlertDialogTitle>
+                                                <AlertDialogDescription>
+                                                    Se quitarán los {cant} productos. Esta acción no se puede deshacer.
+                                                </AlertDialogDescription>
+                                            </AlertDialogHeader>
+                                            <AlertDialogFooter>
+                                                <AlertDialogCancel className="rounded-full">Cancelar</AlertDialogCancel>
+                                                <AlertDialogAction className="rounded-full bg-red-600 hover:bg-red-700" onClick={emptyCart}>Vaciar</AlertDialogAction>
+                                            </AlertDialogFooter>
+                                        </AlertDialogContent>
+                                    </AlertDialog>
+                                </div>
+
+                                <ul className="mt-2 divide-y divide-gray-100">
+                                    {cartItems.map((item, index) => (
+                                        <CartItemProduct key={`${item.productId}-${item.variacion.tamanio}`} item={item} index={index} />
+                                    ))}
+                                </ul>
+
+                                <Link href="/#productos" className={cn(btnGhost, 'mt-2 -ml-3 px-3')}>
+                                    <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden><path fillRule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.612l4.158 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.612 9.25H16.25A.75.75 0 0 1 17 10Z" clipRule="evenodd" /></svg>
+                                    Seguir comprando
+                                </Link>
+                            </section>
+
+                            {/* INFORMACION DEL PEDIDO */}
+                            <section className={sectionCard} aria-labelledby="info-title">
+                                <h2 id="info-title" className={sectionTitle}>Datos para recoger</h2>
+                                <p className="mt-1 text-sm text-gray-500">Te enviaremos la confirmación a tu correo.</p>
+
+                                <div className="mt-6 grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2">
+
+                                    {/* nombre */}
+                                    <div>
+                                        <label htmlFor="your_name" className={labelCls}>Nombre</label>
+                                        <input
+                                            ref={(el) => { fieldRefs.current.name = el; }}
+                                            type="text"
+                                            id="your_name"
+                                            autoComplete="name"
+                                            value={name}
+                                            onChange={(e) => setName(e.target.value)}
+                                            onBlur={() => touch('name')}
+                                            aria-invalid={!!showError('name')}
+                                            aria-describedby={showError('name') ? 'err-name' : undefined}
+                                            className={cn(inputBase, showError('name') && inputError)}
+                                            placeholder="Tu nombre"
+                                            required
+                                        />
+                                        <FieldError id="err-name">{showError('name')}</FieldError>
+                                    </div>
+
+                                    {/* email */}
+                                    <div>
+                                        <label htmlFor="your_email" className={labelCls}>Correo electrónico</label>
+                                        <input
+                                            ref={(el) => { fieldRefs.current.email = el; }}
+                                            type="email"
+                                            id="your_email"
+                                            autoComplete="email"
+                                            inputMode="email"
+                                            value={email}
+                                            onChange={(e) => setEmail(e.target.value)}
+                                            onBlur={() => touch('email')}
+                                            aria-invalid={!!showError('email')}
+                                            aria-describedby={showError('email') ? 'err-email' : undefined}
+                                            className={cn(inputBase, showError('email') && inputError)}
+                                            placeholder="nombre@correo.com"
+                                            required
+                                        />
+                                        <FieldError id="err-email">{showError('email')}</FieldError>
+                                    </div>
+
+                                    {/* Número de teléfono */}
+                                    <div>
+                                        <label htmlFor="phone" className={labelCls}>Teléfono</label>
+                                        <input
+                                            ref={(el) => { fieldRefs.current.phone = el; }}
+                                            type="tel"
+                                            id="phone"
+                                            autoComplete="tel"
+                                            inputMode="tel"
+                                            value={phone}
+                                            onChange={(e) => setPhone(e.target.value)}
+                                            onBlur={() => touch('phone')}
+                                            aria-invalid={!!showError('phone')}
+                                            aria-describedby={showError('phone') ? 'err-phone' : undefined}
+                                            className={cn(inputBase, showError('phone') && inputError)}
+                                            placeholder="81 1234 5678"
+                                            required
+                                        />
+                                        <FieldError id="err-phone">{showError('phone')}</FieldError>
+                                    </div>
+
+                                    {/* persona que recoge */}
+                                    <div>
+                                        <label htmlFor="pickupPerson" className={labelCls}>Persona que recoge</label>
+                                        <input
+                                            ref={(el) => { fieldRefs.current.pickupPerson = el; }}
+                                            type="text"
+                                            id="pickupPerson"
+                                            autoComplete="off"
+                                            value={pickupPerson}
+                                            onChange={(e) => setPickupPerson(e.target.value)}
+                                            onBlur={() => touch('pickupPerson')}
+                                            aria-invalid={!!showError('pickupPerson')}
+                                            aria-describedby={showError('pickupPerson') ? 'err-pickup' : undefined}
+                                            className={cn(inputBase, showError('pickupPerson') && inputError)}
+                                            placeholder="Nombre de quien recoge"
+                                            required
+                                        />
+                                        {name && !pickupPerson && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setPickupPerson(name)}
+                                                className="mt-1.5 rounded text-[13px] font-medium text-mainRojo-200 hover:underline"
+                                            >
+                                                Recojo yo ({name})
+                                            </button>
+                                        )}
+                                        <FieldError id="err-pickup">{showError('pickupPerson')}</FieldError>
+                                    </div>
+
+                                    {/* pickup date */}
+                                    <div>
+                                        <span id="pickupDate-label" className={labelCls}>Fecha de recogida</span>
+                                        <Popover open={dateOpen} onOpenChange={(open) => { setDateOpen(open); if (!open) touch('date'); }}>
+                                            <PopoverTrigger asChild>
+                                                <button
+                                                    ref={(el) => { fieldRefs.current.date = el; }}
+                                                    type="button"
+                                                    aria-labelledby="pickupDate-label"
+                                                    aria-describedby={showError('date') ? 'err-date' : undefined}
+                                                    className={cn(
+                                                        inputBase,
+                                                        'flex items-center gap-2 text-left',
+                                                        !date && 'text-gray-400',
+                                                        showError('date') && inputError
+                                                    )}
+                                                >
+                                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.6" stroke="currentColor" className="h-4 w-4 shrink-0 text-gray-500" aria-hidden>
+                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                                                    </svg>
+                                                    <span className="first-letter:uppercase">
+                                                        {date ? format(date, "EEEE d 'de' MMMM", { locale: es }) : 'Selecciona fecha'}
+                                                    </span>
+                                                </button>
+                                            </PopoverTrigger>
+                                            <PopoverContent className="w-auto rounded-2xl p-0" align="start">
+                                                <Calendar
+                                                    mode="single"
+                                                    locale={es}
+                                                    selected={date}
+                                                    onSelect={(d) => { setDate(d); if (d) setDateOpen(false); }}
+                                                    disabled={isPickupDateDisabled}
+                                                    initialFocus
+                                                />
+                                            </PopoverContent>
+                                        </Popover>
+                                        <FieldError id="err-date">{showError('date')}</FieldError>
+                                    </div>
+
+                                    {/* pickup time */}
+                                    <div>
+                                        <span id="pickupTime-label" className={labelCls}>Hora de recogida</span>
+                                        <Select
+                                            value={pickupTime}
+                                            onValueChange={value => setPickupTime(value)}
+                                            onOpenChange={(open) => { if (!open) touch('pickupTime'); }}
+                                        >
+                                            <SelectTrigger
+                                                ref={(el) => { fieldRefs.current.pickupTime = el; }}
+                                                aria-labelledby="pickupTime-label"
+                                                aria-describedby={showError('pickupTime') ? 'err-time' : undefined}
+                                                className={cn(
+                                                    inputBase,
+                                                    'flex h-auto items-center justify-between text-left ring-offset-0 focus:ring-offset-0',
+                                                    !pickupTime && 'text-gray-400',
+                                                    showError('pickupTime') && inputError
+                                                )}
+                                            >
+                                                <SelectValue placeholder={date ? "Selecciona hora" : "Primero elige la fecha"} />
+                                            </SelectTrigger>
+                                            <SelectContent className="rounded-xl">
+                                                <SelectGroup>
+                                                    {horasParaFecha(date).map((hora) => (
+                                                        <SelectItem key={hora} value={hora} className="rounded-lg py-2.5">
+                                                            {hora}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectGroup>
+                                            </SelectContent>
+                                        </Select>
+                                        <FieldError id="err-time">{showError('pickupTime')}</FieldError>
+                                    </div>
+
+                                </div>
+
+                                {/* Comentarios */}
+                                <div className="mt-5">
+                                    <label htmlFor="comments" className={labelCls}>
+                                        Comentarios <span className="font-normal text-gray-400">(opcional)</span>
+                                    </label>
+                                    <Textarea
+                                        id="comments"
+                                        value={messageClient}
+                                        onChange={(e) => setMessageClient(e.target.value)}
+                                        placeholder="Ej. mensaje para el pastel, alergias…"
+                                        className={cn(inputBase, 'min-h-[96px]')}
+                                    />
+                                </div>
+                            </section>
+                        </div>
+
+                        {/* RESUMEN */}
+                        <aside className={cn(sectionCard, 'lg:sticky lg:top-24')} aria-labelledby="summary-title">
+                            <h2 id="summary-title" className={sectionTitle}>Resumen</h2>
+
+                            <dl className="mt-5 space-y-2.5 text-[15px]">
+                                <div className="flex items-center justify-between">
+                                    <dt className="text-gray-600">{cant} {cant > 1 ? "productos" : "producto"}</dt>
+                                    <dd className="tabular-nums text-gray-900">{formatCurrency(total)}</dd>
+                                </div>
+                                {discount > 0 && (
+                                    <div className="flex items-center justify-between text-[#1f9d55]">
+                                        <dt>Descuento ({Math.round(discount * 100)}%)</dt>
+                                        <dd className="tabular-nums">−{formatCurrency(total * discount)}</dd>
+                                    </div>
+                                )}
+                                <div className="flex items-center justify-between">
+                                    <dt className="text-gray-600">Entrega</dt>
+                                    <dd className="text-gray-900">Recoger en tienda</dd>
+                                </div>
+                            </dl>
+
+                            {/* DESCUENTO */}
+                            <div className="mt-5 border-t border-gray-100 pt-5">
+                                {discountActive ? (
+                                    <form
+                                        onSubmit={(e) => { e.preventDefault(); validateCode(); }}
+                                    >
+                                        <label htmlFor="discount" className={labelCls}>Código de descuento</label>
+                                        <div className="flex gap-2">
+                                            <input
+                                                id="discount"
+                                                type="text"
+                                                autoCapitalize="characters"
+                                                autoComplete="off"
+                                                className={cn(inputBase, 'uppercase', isCodeValid && 'border-[#1f9d55] bg-[#1f9d55]/[0.04]')}
+                                                placeholder="CÓDIGO"
+                                                value={code}
+                                                disabled={searchingDiscount || isCodeValid}
+                                                onChange={(e) => { setCode(e.target.value); setMessage(''); }}
+                                                autoFocus
+                                            />
+                                            <button
+                                                type="submit"
+                                                disabled={searchingDiscount || code.trim().length === 0 || isCodeValid}
+                                                className={cn('inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-gray-900 px-4 text-sm font-semibold text-white transition-[transform,background-color,opacity] duration-150 hover:bg-gray-700 active:scale-[0.97] disabled:opacity-40 motion-reduce:transform-none', focusRing)}
+                                            >
+                                                {searchingDiscount ? <Spinner size="sm" className="text-white" /> : isCodeValid ? 'Aplicado' : 'Aplicar'}
+                                            </button>
+                                        </div>
+                                        {message && (
+                                            <p role="status" className={cn('mt-2 text-[13px]', isCodeValid ? 'text-[#1f9d55]' : 'text-red-600')}>{message}</p>
+                                        )}
+                                    </form>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => setDiscountActive(true)}
+                                        className={cn(btnGhost, '-ml-3 min-h-9 px-3')}
+                                    >
+                                        Tengo un código de descuento
+                                    </button>
+                                )}
+                            </div>
+
+                            {/* TOTAL + PAGAR */}
+                            <div className="mt-5 flex items-baseline justify-between border-t border-gray-100 pt-5">
+                                <p className="font-poppins text-lg font-semibold text-gray-900">Total</p>
+                                <p className="font-poppins text-2xl font-bold tabular-nums tracking-[-0.02em] text-mainRojo-200">
+                                    {formatCurrency(finalTotal)}
+                                    <span className="ml-1 text-xs font-medium text-gray-500">MXN</span>
+                                </p>
+                            </div>
+
+                            {submitAttempted && invalidCount > 0 && (
+                                <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                                    Completa {invalidCount === 1 ? 'el campo marcado' : `los ${invalidCount} campos marcados`} para continuar.
+                                </p>
+                            )}
+                            {checkoutError && (
+                                <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{checkoutError}</p>
+                            )}
+
+                            <button
+                                type="button"
+                                onClick={handleFinalizarCompra}
+                                disabled={loadingFinalizarCompra}
+                                aria-busy={loadingFinalizarCompra}
+                                className={cn(btnPrimary, 'mt-5 w-full min-h-[52px] text-base disabled:opacity-80')}
+                            >
+                                {loadingFinalizarCompra ? (
+                                    <>
+                                        <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                                        Abriendo pago seguro…
+                                    </>
+                                ) : (
+                                    'Continuar al pago'
+                                )}
+                            </button>
+                            <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[12px] text-gray-500">
+                                <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5" aria-hidden><path fillRule="evenodd" d="M10 1a4.5 4.5 0 0 0-4.5 4.5V9H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-.5V5.5A4.5 4.5 0 0 0 10 1Zm3 8V5.5a3 3 0 1 0-6 0V9h6Z" clipRule="evenodd" /></svg>
+                                Pago seguro con Stripe
+                            </p>
+                        </aside>
+
                     </div>
                 </div>
+            )}
 
-                :
-
-                cartItems.length === 0 ?
-
-                    <>
-                        <div className="flex flex-col bg-white" style={{ height: '70vh' }}>
-                            <div className="flex flex-1 items-center justify-center">
-                                <div className="mx-auto max-w-xl px-4 text-center">
-                                    <div className="flex justify-center items-center">
-                                        <PublicImage
-                                            className="w-32 h-32 mb-8 rounded-full object-cover"
-                                            src="/logos/logo_rojo.jpg"
-                                            alt="image empty states"
-                                            wrapperClassName="w-32 h-32 mb-8 rounded-full"
-                                            width={128}
-                                            height={128}
-                                            sizes="128px"
-                                        />
-                                    </div>
-                                    <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
-                                        Tu carrito esta vacío
-                                    </h1>
-
-                                    <p className="mt-2 text-gray-500">
-                                        Descubre los productos que tenemos para ti.
-                                    </p>
-
-                                    <Link
-                                        href="/#productos"
-                                        className="mt-6 inline-block rounded bg-mainRojo-100 px-5 py-3 text-sm font-medium text-white hover:bg-red-400 hover:shadow-lg focus:outline-none focus:ring"
-                                    >
-                                        Explorar productos
-                                    </Link>
-                                </div>
-                            </div>
-                        </div>
-                    </>
-
-                    :
-
-                    <section
-                        className=" relative z-10 after:contents-[''] after:absolute after:z-0 after:h-full xl:after:w-1/3 after:top-0 after:right-0 after:bg-gray-50">
-                        <div className="w-full max-w-7xl px-4 md:px-5 lg-6 mx-auto relative z-10">
-                            <div className="grid grid-cols-12">
-
-                                <div className="col-span-12 xl:col-span-8 lg:pr-8 pt-14 pb-8 lg:py-20 w-full max-xl:max-w-3xl max-xl:mx-auto">
-
-                                    {/* banner indicating online purchases will be disabled on holidays */}
-                                    {/* <div className="col-span-12 xl:col-span-4 bg-mainRojo-100 rounded-lg p-4 mb-8 max-xl:mx-auto max-xl:max-w-3xl">
-                                        <p className="text-white font-semibold text-lg text-center">
-                                            Las compras en línea estarán deshabilitadas del 23 de diciembre al 4 de enero. ¡Felices fiestas!
-                                        </p>
-                                    </div> */}
-
-                                    {/* CARRITO */}
-                                    <Collapsible
-                                        open={isCarritoOpen}
-                                        onOpenChange={setIsCarritoOpen}
-                                    >
-
-                                        <CollapsibleTrigger className="flex items-center justify-between py-6 px-4 cursor-pointer w-full hover:bg-gray-100">
-                                            <h2 className="font-manrope font-bold text-3xl leading-10 text-black">Carrito de compras</h2>
-                                            {isCarritoOpen ?
-                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="w-6 h-6">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-                                                </svg>
-                                                :
-                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="w-6 h-6">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" />
-                                                </svg>
-
-                                            }
-
-                                        </CollapsibleTrigger>
-
-                                        <hr />
-
-                                        <CollapsibleContent>
-
-                                            {/* header */}
-                                            <div className="grid grid-cols-8 mt-8 max-md:hidden pb-6 border-b border-gray-200">
-                                                <div className="col-span-12 md:col-span-4">
-                                                    <p className="font-normal text-lg leading-8 text-gray-400">Detalles del producto</p>
-                                                </div>
-                                                <div className="col-span-2">
-                                                    <p className="font-normal text-lg leading-8 text-gray-400 text-center">Cantidad</p>
-                                                </div>
-                                                <div className="col-span-1">
-                                                    <p className="font-normal text-lg leading-8 text-gray-400 text-center">Total</p>
-                                                </div>
-                                                <div className="col-span-1">
-                                                    <p className="font-normal text-lg leading-8 text-gray-400 text-center"></p>
-                                                </div>
-                                            </div>
-
-                                            {/* Productos */}
-                                            {cartItems.map((item, index) => (
-                                                <CartItemProduct key={index} item={item} />
-                                            ))}
-
-                                            {/* Botones */}
-                                            <div className="flex items-center justify-between my-8">
-
-                                                <div className="flex flex-items-center">
-                                                    <ToastContainer />
-                                                    <AlertDialog>
-                                                        <AlertDialogTrigger asChild>
-                                                            <button type="button" className="px-4 py-2 m-2 bg-white hover:bg-gray-100 border-red-500 border hover:shadow-lg focus:ring-2 text-red-500 text-sm rounded">
-                                                                Vaciar carrito
-                                                            </button>
-                                                        </AlertDialogTrigger>
-                                                        <AlertDialogContent>
-                                                            <AlertDialogHeader>
-                                                                <AlertDialogTitle>¿Vaciar carrito?</AlertDialogTitle>
-                                                                <AlertDialogDescription>
-                                                                    Esta acción no se puede deshacer.
-                                                                </AlertDialogDescription>
-                                                            </AlertDialogHeader>
-                                                            <AlertDialogFooter>
-                                                                <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                                                                <AlertDialogAction className="bg-red-500" onClick={handleEmptyCart}>Vaciar</AlertDialogAction>
-                                                            </AlertDialogFooter>
-                                                        </AlertDialogContent>
-                                                    </AlertDialog>
-
-                                                    <Link href={'/#productos'} className="flex items-center px-4 py-2 m-2 bg-white hover:bg-gray-100 border-gray-500 border hover:shadow-lg focus:ring-2 text-gray-500 text-sm rounded">
-                                                        Seguir comprando
-                                                        <svg className="ml-2" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22"
-                                                            fill="none">
-                                                            <path
-                                                                d="M12.7757 5.5L18.3319 11.0562M18.3319 11.0562L12.7757 16.6125M18.3319 11.0562L1.83203 11.0562"
-                                                                stroke="gray" strokeWidth="1.6" strokeLinecap="round" />
-                                                        </svg>
-                                                    </Link>
-                                                </div>
-
-                                            </div>
-
-                                        </CollapsibleContent>
-
-                                    </Collapsible>
-
-                                    {/* INFORMACION DEL PEDIDO */}
-                                    {/* https://flowbite.com/blocks/e-commerce/checkout/ */}
-                                    <Collapsible
-                                        open={isDatosClienteOpen}
-                                        onOpenChange={setIsDatosClienteOpen}
-                                    >
-
-                                        <CollapsibleTrigger className="flex items-center justify-between py-6 px-4 cursor-pointer w-full hover:bg-gray-100">
-                                            <h2 className="font-manrope font-bold text-3xl leading-10 text-black">Información del pedido</h2>
-                                            {isDatosClienteOpen ?
-                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="w-6 h-6">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-                                                </svg>
-                                                :
-                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="w-6 h-6">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" />
-                                                </svg>
-
-                                            }
-
-                                        </CollapsibleTrigger>
-
-                                        <hr />
-
-                                        <CollapsibleContent>
-
-                                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mt-8">
-
-                                                {/* nombre */}
-                                                <div>
-                                                    <label htmlFor="your_name" className="mb-2 block text-sm font-medium text-gray-900">Nombre <span className="text-red-500">*</span></label>
-                                                    <input
-                                                        type="text"
-                                                        id="your_name"
-                                                        value={name}
-                                                        onChange={(e) => setName(e.target.value)}
-                                                        className="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-primary-500 focus:ring-primary-500"
-                                                        placeholder="Ingresa nombre..."
-                                                        required
-                                                    />
-                                                </div>
-
-                                                {/* email */}
-                                                <div>
-                                                    <label htmlFor="your_email" className="mb-2 block text-sm font-medium text-gray-900">
-                                                        Email <span className="text-red-500">*</span>
-                                                    </label>
-                                                    <input
-                                                        type="email"
-                                                        id="your_email"
-                                                        value={email}
-                                                        onChange={(e) => setEmail(e.target.value)}
-                                                        onBlur={handleEmailChange}
-                                                        className={cn("block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-primary-500 focus:ring-primary-500",
-                                                            emailError && "border-red-500"
-                                                        )}
-                                                        placeholder="Ingresa email..."
-                                                        required
-                                                    />
-                                                </div>
-
-                                                {/* Número de teléfono */}
-                                                <div>
-                                                    <label htmlFor="phone" className="mb-2 block text-sm font-medium text-gray-900">Número de teléfono <span className="text-red-500">*</span></label>
-                                                    <input
-                                                        type="text"
-                                                        id="phone"
-                                                        value={phone}
-                                                        onChange={(e) => setPhone(e.target.value)}
-                                                        onBlur={handlePhoneChange}
-                                                        className={cn("block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-primary-500 focus:ring-primary-500",
-                                                            phoneError && "border-red-500"
-                                                        )}
-                                                        placeholder="Ingresa numero..."
-                                                        required
-                                                    />
-                                                </div>
-
-                                                {/* persona que recoge */}
-                                                <div>
-                                                    <label htmlFor="pickupPerson" className="mb-2 block text-sm font-medium text-gray-900">Persona que recoge <span className="text-red-500">*</span></label>
-                                                    <input
-                                                        type="text"
-                                                        id="pickupPerson"
-                                                        value={pickupPerson}
-                                                        onChange={(e) => setPickupPerson(e.target.value)}
-                                                        className="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-primary-500 focus:ring-primary-500"
-                                                        placeholder="Ingresa nombre..."
-                                                        required
-                                                    />
-                                                </div>
-
-                                                {/* pickup date */}
-                                                <div>
-                                                    <div className="mb-2 flex items-center gap-2">
-                                                        <label htmlFor="pickupDate" className="block text-sm font-medium text-gray-900">Fecha de recogida <span className="text-red-500">*</span></label>
-                                                    </div>
-                                                    <Popover>
-                                                        <PopoverTrigger asChild>
-                                                            <Button
-                                                                variant={"outline"}
-                                                                className={cn(
-                                                                    "justify-start text-left font-normal w-full bg-gray-50 border-gray-300 focus:border-primary-500 focus:ring-primary-500",
-                                                                    !date && "text-muted-foreground"
-                                                                )}
-                                                            >
-                                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="mr-2 h-4 w-4">
-                                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
-                                                                </svg>
-
-                                                                {date ? format(date, "PPP") : <span>Selecciona fecha...</span>}
-                                                            </Button>
-                                                        </PopoverTrigger>
-                                                        <PopoverContent className="w-auto p-0">
-                                                            <Calendar
-                                                                mode="single"
-                                                                selected={date}
-                                                                onSelect={setDate}
-                                                                disabled={(date) => {
-                                                                    const today = new Date();
-                                                                    formatInTimeZone(today, 'America/Monterrey', 'yyyy-MM-dd HH:mm:ss zzz');
-
-                                                                    const startDate = new Date();
-                                                                    startDate.setDate(today.getDate());
-                                                                    formatInTimeZone(startDate, 'America/Monterrey', 'yyyy-MM-dd HH:mm:ss zzz');
-
-                                                                    const endDate = new Date();
-                                                                    endDate.setDate(today.getDate() + 9);
-                                                                    formatInTimeZone(endDate, 'America/Monterrey', 'yyyy-MM-dd HH:mm:ss zzz');
-
-                                                                    // Disable specific dates (24, 25, 26, 27, 28 December)
-                                                                    // const blockedDates = [
-                                                                    //     new Date(today.getFullYear(), 11, 24), // December 24
-                                                                    //     new Date(today.getFullYear(), 11, 25), // December 25
-                                                                    //     new Date(today.getFullYear(), 11, 26), // December 26
-                                                                    //     new Date(today.getFullYear(), 11, 27), // December 27
-                                                                    //     new Date(today.getFullYear(), 11, 28), // December 28
-                                                                    // ];
-
-                                                                    const blockedDates = [
-                                                                        new Date(today.getFullYear(), 11, 23), // December 23
-                                                                        new Date(today.getFullYear(), 11, 24), // December 24
-                                                                        new Date(today.getFullYear(), 11, 25), // December 25
-                                                                        new Date(today.getFullYear(), 11, 26), // December 26
-                                                                        new Date(today.getFullYear(), 11, 27), // December 27
-                                                                        new Date(today.getFullYear(), 11, 28), // December 28
-                                                                        new Date(today.getFullYear(), 11, 29), // December 29
-                                                                        new Date(today.getFullYear(), 11, 30), // December 30
-                                                                        new Date(today.getFullYear(), 11, 31), // December 31
-                                                                        new Date(2026, 0, 1),   // January 1
-                                                                        new Date(2026, 0, 2),   // January 2
-                                                                        new Date(2026, 0, 3),   // January 3
-                                                                        new Date(2026, 0, 4),   // January 4
-                                                                        new Date(2026, 3, 2),   // April 2
-                                                                        new Date(2026, 3, 3),   // April 3
-                                                                        new Date(2026, 3, 4),   // April 4
-                                                                        new Date(2026, 3, 5),   // April 5
-
-                                                                    ];
-
-                                                                    const isBlocked = blockedDates.some(
-                                                                        (blockedDate) =>
-                                                                            blockedDate.getDate() === date.getDate() &&
-                                                                            blockedDate.getMonth() === date.getMonth() &&
-                                                                            blockedDate.getFullYear() === date.getFullYear()
-                                                                    );
-
-                                                                    return date < startDate || date > endDate || isBlocked;
-                                                                }}
-                                                                initialFocus
-                                                            />
-                                                        </PopoverContent>
-                                                    </Popover>
-                                                </div>
-
-                                                {/* pickup time */}
-                                                <div>
-                                                    <div className="mb-2 flex items-center gap-2">
-                                                        <label htmlFor="pickupTime" className="block text-sm font-medium text-gray-900">Hora de recogida <span className="text-red-500">*</span></label>
-                                                    </div>
-                                                    <Select
-                                                        value={pickupTime}
-                                                        defaultValue={"producto.variaciones[0].tamanio"}
-                                                        onValueChange={value => setPickupTime(value)}
-                                                    >
-                                                        <SelectTrigger
-                                                            className={cn(
-                                                                "w-full bg-gray-50 border-gray-300 focus:border-primary-500 focus:ring-primary-500 text-gray-900",
-                                                                !pickupTime && "text-muted-foreground"
-                                                            )}
-                                                        >
-                                                            <SelectValue placeholder="Selecciona hora..." />
-                                                        </SelectTrigger>
-                                                        <SelectContent className="bg-gray-50 border-gray-300 focus:border-primary-500 focus:ring-primary-500">
-                                                            <SelectGroup>
-                                                                {
-                                                                    date?.getDay() === 0 ?
-                                                                        horasDomingo.map((hora, index) => (
-                                                                            <SelectItem
-                                                                                className="bg-white"
-                                                                                key={index}
-                                                                                value={hora}>
-                                                                                {hora}
-                                                                            </SelectItem>
-                                                                        ))
-                                                                        :
-                                                                        date?.getDay() === 6 ?
-                                                                            horasSabado.map((hora, index) => (
-                                                                                <SelectItem
-                                                                                    className="bg-white"
-                                                                                    key={index}
-                                                                                    value={hora}>
-                                                                                    {hora}
-                                                                                </SelectItem>
-                                                                            ))
-                                                                            :
-                                                                            horas.map((hora, index) => (
-                                                                                <SelectItem
-                                                                                    className="bg-white"
-                                                                                    key={index}
-                                                                                    value={hora}>
-                                                                                    {hora}
-                                                                                </SelectItem>
-                                                                            ))
-
-                                                                }
-                                                            </SelectGroup>
-                                                        </SelectContent>
-                                                    </Select>
-                                                </div>
-
-                                            </div>
-                                            <div className="grid grid-cols-1 mt-4">
-
-                                                {/* Comentarios */}
-                                                <label htmlFor="comments" className="mb-2 block text-sm font-medium text-gray-900">Comentarios del pedido</label>
-                                                <Textarea
-                                                    value={messageClient}
-                                                    onChange={(e) => setMessageClient(e.target.value)}
-                                                    placeholder="Escribe un comentario..."
-                                                    className="bg-gray-50 border-gray-300"
-                                                />
-
-                                            </div>
-
-                                        </CollapsibleContent>
-
-                                    </Collapsible>
-
-                                </div>
-
-                                {/* summary */}
-                                <div className="col-span-12 xl:col-span-4 bg-gray-50 w-full max-xl:px-6 max-w-3xl xl:max-w-lg mx-auto lg:pl-8 md:py-24 sm:py-14 py-10">
-                                    <div className="sticky md:top-28 md:right-0">
-                                        <h2 className="font-manrope font-bold text-3xl leading-10 text-black pb-8 border-b border-gray-300">
-                                            Resumen del pedido
-                                        </h2>
-
-                                        <div className="mt-8">
-
-                                            <div className="flex items-center justify-between pb-2">
-                                                <p className="font-light text-lg leading-8 text-black">{cant} {cant > 1 ? "Productos" : "Producto"}</p>
-                                                <p className="font-light text-lg leading-8 text-black">{formatCurrency(total)} MXN</p>
-                                            </div>
-
-                                            {discount > 0 &&
-                                                <>
-                                                    <div className="flex items-center justify-between pb-2">
-                                                        <p className="font-light text-lg leading-8 text-black">Descuento {discount * 100}%</p>
-                                                        <p className="font-light text-lg leading-8 text-black">-{formatCurrency(total * discount)} MXN</p>
-                                                    </div>
-
-                                                    <div className="flex items-center justify-between pb-6">
-                                                        <p className="font-bold text-lg leading-8 text-black">Total</p>
-                                                        <p className="font-bold text-lg leading-8 text-black">{formatCurrency(total * (1 - discount))} MXN</p>
-                                                    </div>
-                                                </>
-                                            }
-
-                                            <div>
-
-                                                {/* DESCUENTO */}
-                                                {discountActive
-                                                    ?
-                                                    <>
-                                                        <label className="flex items-center mb-1.5 pt-4 text-gray-400 text-sm font-medium">
-                                                            Código de descuento
-                                                        </label>
-                                                        <div className="flex pb-4 w-full">
-                                                            <div className="relative w-full ">
-                                                                <input type="text"
-                                                                    className="block w-full h-11 pr-11 pl-5 py-2.5 text-base font-normal shadow-xs text-gray-900 bg-white border border-gray-300 rounded-lg placeholder-gray-500 focus:outline-gray-400 "
-                                                                    placeholder="Ingresa código..."
-                                                                    value={code}
-                                                                    disabled={searchingDiscount || isCodeValid}
-                                                                    onChange={(e) => setCode(e.target.value)} />
-                                                            </div>
-                                                        </div>
-
-                                                        {message && <p className="mb-2 italic">{message}</p>}
-
-                                                        <div className="flex items-center">
-                                                            <button
-                                                                type="button"
-                                                                onClick={validateCode}
-                                                                disabled={searchingDiscount || code.length <= 0 || isCodeValid}
-                                                                className="rounded-lg w-full bg-black py-2.5 px-4 text-white text-sm font-semibold text-center mb-8 transition-all duration-500 hover:bg-black/60 hover:shadow-lg"
-                                                            >
-                                                                {
-                                                                    searchingDiscount ?
-                                                                        'Validando...'
-                                                                        :
-                                                                        isCodeValid ?
-                                                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="w-6 h-6 mx-auto">
-                                                                                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                                                                            </svg>
-                                                                            :
-                                                                            'Validar'
-                                                                }
-                                                            </button>
-                                                        </div>
-                                                    </>
-                                                    :
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setDiscountActive(true)}
-                                                        className="text-sm text-blue-600 underline text-center mb-4 transition-all duration-500 hover:text-blue-800 focus:outline-none focus:ring"
-                                                    >
-                                                        Tengo un código de descuento...
-                                                    </button>
-                                                }
-                                                <hr className="bg-gray-300 mx-auto mt-2" />
-
-
-                                                {/* FINALIZAR COMPRA */}
-                                                <div className="flex items-center justify-between py-8">
-                                                    <p className="font-medium text-xl leading-8 text-black">Total</p>
-                                                    <p className="font-semibold text-xl leading-8 text-mainRojo-100">{formatCurrency(
-                                                        discount > 0 ? total * (1 - discount) : total
-                                                    )} MXN</p>
-                                                </div>
-
-                                                {emptyFieldsError && <p className="mb-2 italic text-red-500 flex">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="w-6 h-6 mr-2">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
-                                                    </svg>
-                                                    Favor de llenar correctamente todos los campos requeridos
-                                                </p>}
-
-                                                <button onClick={handleFinalizarCompra} className="w-full text-center bg-mainRojo-100 rounded-xl py-3 px-6 font-semibold text-lg text-white transition-all duration-500 hover:bg-red-400 hover:shadow-lg">
-                                                    {loadingFinalizarCompra ? "Cargando..." : "Finalizar compra"}
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                            </div>
-                        </div>
-                    </section>
-
-            }
-
-
-
-            {/* FOOTER */}
             <Footer />
-
 
         </main >
     );

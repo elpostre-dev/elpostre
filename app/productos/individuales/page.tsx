@@ -1,11 +1,11 @@
 import { Metadata } from "next";
-import IndividualesContent from "./IndividualesContent";
+import CategoryProductsContent from "../categoria/[slug]/CategoryProductsContent";
 
 export const metadata: Metadata = {
     title: "Individuales",
 };
 
-
-export default function Pasteles() {
-    return <IndividualesContent />;
+// Legacy URL (kept for the sitemap and old links): renders the shared category view.
+export default function IndividualesPage() {
+    return <CategoryProductsContent categoryId={7} fallbackTitle="Individuales" />;
 }

@@ -1,11 +1,11 @@
 import { Metadata } from "next";
-import TemporadaContent from "./TemporadaContent";
+import CategoryProductsContent from "../categoria/[slug]/CategoryProductsContent";
 
 export const metadata: Metadata = {
     title: "Temporada",
 };
 
-
-export default function Pasteles() {
-    return <TemporadaContent />;
+// Legacy URL (kept for the sitemap and old links): renders the shared category view.
+export default function TemporadaPage() {
+    return <CategoryProductsContent categoryId={8} fallbackTitle="Temporada" />;
 }

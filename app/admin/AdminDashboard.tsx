@@ -9,31 +9,24 @@ import {
     TabsTrigger,
 } from "@/components/ui/tabs";
 import ProductosAdmin from "@/components/ProductosAdmin";
-import bgImage from "../../public/sucursal.jpg";
 
 export default function AdminDashboard() {
     return (
-        <main className="flex min-h-screen flex-col">
+        <main className="flex min-h-screen flex-col bg-white">
             <NavBarAdmin />
-            <section
-                className="bg-center bg-no-repeat bg-blend-multiply bg-slate-500 bg-cover"
-                style={{
-                    backgroundImage: `url(${bgImage.src})`,
-                    height: "20vh",
-                }}
-            >
-                <div className="px-4 mx-auto max-w-screen-xl text-center flex flex-col items-center justify-center h-full">
-                    <h1 className="mb-4 text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight leading-none text-white">
-                        Panel de Administrador
-                    </h1>
-                </div>
-            </section>
+            <header className="mx-auto w-full max-w-screen-xl px-4 pt-8 sm:px-6">
+                <h1 className="font-poppins text-[28px] font-bold tracking-[-0.06em] text-gray-900 sm:text-[32px]">
+                    Panel de administrador
+                </h1>
+                <p className="mt-1 text-sm text-gray-500">Pedidos en línea y catálogo de productos.</p>
+            </header>
 
             <Tabs defaultValue="Ordenes" className="w-full">
-                <div className="bg-gray-300 py-2">
-                    <TabsList className="grid w-2/3 md:w-1/2 mx-auto grid-cols-2 bg-transparent border border-white">
-                        <TabsTrigger value="Ordenes" className="hover:text-gray-200">Órdenes</TabsTrigger>
-                        <TabsTrigger value="Productos" className="hover:text-gray-200">Productos</TabsTrigger>
+                <div className="mx-auto w-full max-w-screen-xl px-4 pt-6 sm:px-6">
+                    {/* Segmented control */}
+                    <TabsList className="grid h-11 w-full max-w-sm grid-cols-2 rounded-full bg-gray-900/[0.06] p-1">
+                        <TabsTrigger value="Ordenes" className="h-9 rounded-full font-poppins text-sm font-medium data-[state=active]:shadow-sm">Órdenes</TabsTrigger>
+                        <TabsTrigger value="Productos" className="h-9 rounded-full font-poppins text-sm font-medium data-[state=active]:shadow-sm">Productos</TabsTrigger>
                     </TabsList>
                 </div>
 

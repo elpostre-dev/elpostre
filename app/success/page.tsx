@@ -5,7 +5,7 @@ import SuccessContent from './successContent';
 
 export default function Success() {
     return (
-        <main className="flex min-h-screen flex-col">
+        <main className="flex min-h-screen flex-col bg-white">
             {/* NAVBAR */}
             <NavBar />
 

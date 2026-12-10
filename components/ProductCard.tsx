@@ -1,6 +1,8 @@
 import React from 'react';
 import Link from 'next/link';
 import PublicImage from './PublicImage';
+import { cardInteractive } from '@/lib/ui';
+import { formatCurrencyShort } from '@/lib/utils';
 
 interface ProductVariation {
     id: number;
@@ -17,7 +19,7 @@ interface Product {
     categoria_id: number;
     categoria_nombre: string;
     fotos: string[];
-    temporada: string;
+    temporada: string | null;
     activo: boolean;
     en_venta: boolean;
     variaciones: ProductVariation[];
@@ -27,59 +29,52 @@ interface ProductCardProps {
     producto: Product;
 }
 
-// https://tailwindflex.com/@arya/responsive-products-grid
+/** Storefront tile — same card language as the landing's Christmas bestsellers. */
 const ProductCard: React.FC<ProductCardProps> = ({ producto }) => {
-    const productURL = `/productos/${producto.id}`;
+    const prices = producto.variaciones.map((v) => Number(v.precio)).filter((p) => p > 0);
+    const fromPrice = prices.length ? Math.min(...prices) : null;
+    const sizes = producto.variaciones.length;
 
     return (
-        <div className="flex flex-col xl:w-64 lg:w-72 md:w-80 w-80 bg-white shadow-md rounded-xl duration-500 hover:scale-105 hover:shadow-xl" key={producto.id}>
-            <Link href={productURL} className="flex h-full flex-col">
-
-                {/* foto */}
+        <Link href={`/productos/${producto.id}`} className={`${cardInteractive} flex h-full w-full flex-col p-3 sm:p-[14px]`}>
+            <div className="relative aspect-square w-full overflow-hidden rounded-[8px] bg-gray-100">
                 <PublicImage
-                    src={producto.fotos[0]}
+                    src={producto.fotos[0] || "/placeholder.svg"}
                     alt={producto.nombre}
-                    className="xl:h-72 h-80 xl:w-64 lg:w-72 md:w-80 w-80 object-cover rounded-t-xl"
-                    wrapperClassName="xl:h-72 h-80 xl:w-64 lg:w-72 md:w-80 w-80 rounded-t-xl"
-                    width={320}
-                    height={320}
+                    fill
+                    className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04] motion-reduce:transform-none"
                     // Keep optimization enabled on storefront cards so Vercel CDN caches resized variants
                     // and the browser avoids downloading full-size originals from Supabase.
-                    sizes="(min-width: 1280px) 256px, (min-width: 1024px) 288px, 320px"
+                    sizes="(min-width: 1280px) 256px, (min-width: 768px) 30vw, 50vw"
                 />
+                {!producto.en_venta && (
+                    <span className="absolute left-2 top-2 z-[2] rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-gray-700 shadow-sm backdrop-blur">
+                        Solo en tienda
+                    </span>
+                )}
+            </div>
 
-                <div className="px-4 py-3 flex flex-col flex-grow xl:w-64 lg:w-72 md:w-80 w-80 text-center">
-
-                    {/* categoría */}
-                    <p className="text-gray-400 mr-3 uppercase text-xs">{producto.categoria_nombre}</p>
-
-                    {/* nombre */}
-                    <p className="text-lg font-bold text-black block capitalize">{producto.nombre}</p>
-
-
-                    {/* variaciones */}
-                    {/* <div className="flex-grow">
-                        <p>
-                            {producto.variaciones.map((vari) => (
-                                <span key={vari.tamanio} className="bg-gray-200 text-gray-800 text-xs font-medium mr-2 px-2.5 py-0.5 rounded">
-                                    {vari.tamanio}
-                                </span>
-                            ))}
+            <div className="flex flex-1 flex-col px-0.5 pt-3">
+                <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400">{producto.categoria_nombre}</p>
+                <h3 className="mt-0.5 font-poppins text-[15px] font-semibold leading-snug tracking-[-0.02em] text-gray-900 sm:text-base">
+                    {producto.nombre}
+                </h3>
+                <div className="flex-1" />
+                <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                    {fromPrice !== null ? (
+                        <p className="font-poppins text-sm font-semibold tabular-nums text-mainRojo-200">
+                            <span className="font-normal text-gray-500">Desde </span>
+                            {formatCurrencyShort(fromPrice)}
                         </p>
-                    </div> */}
-                    <div className="flex-grow" />
-                    <hr className="my-2" />
-                    <div>
-                        <p>
-                            <span className="bg-gray-200 text-gray-800 text-xs font-medium mr-2 px-2.5 py-0.5 rounded">
-                                {producto.variaciones.length} {producto.variaciones.length > 1 ? "tamaños" : "tamaño"}
-                            </span>
-                        </p>
-                    </div>
+                    ) : <span />}
+                    {sizes > 0 && (
+                        <span className="text-xs text-gray-500">
+                            {sizes} {sizes > 1 ? "tamaños" : "tamaño"}
+                        </span>
+                    )}
                 </div>
-            </Link>
-        </div>
-
+            </div>
+        </Link>
     )
 }
 
