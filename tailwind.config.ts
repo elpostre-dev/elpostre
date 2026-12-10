@@ -6,6 +6,7 @@ const config = {
     './pages/**/*.{ts,tsx}',
     './components/**/*.{ts,tsx}',
     './app/**/*.{ts,tsx}',
+    './lib/**/*.{ts,tsx}',
     './src/**/*.{ts,tsx}',
   ],
   prefix: "",
@@ -18,9 +19,15 @@ const config = {
       },
     },
     extend: {
+      fontFamily: {
+        poppins: ["var(--font-poppins)", "system-ui", "sans-serif"],
+        inria: ["var(--font-inria-serif)", "Georgia", "serif"],
+      },
       colors: {
         mainRojo: {
           100: '#ee4542',
+          200: '#c53133',
+          300: '#a9282a',
         },
         mainAmarillo: {
           100: '#debb44',
@@ -70,6 +77,19 @@ const config = {
         sm: "calc(var(--radius) - 4px)",
       },
       keyframes: {
+        "cart-bump": {
+          "0%": { transform: "scale(1)" },
+          "35%": { transform: "scale(1.08)" },
+          "100%": { transform: "scale(1)" },
+        },
+        "route-progress": {
+          from: { transform: "translateX(-100%)" },
+          to: { transform: "translateX(300%)" },
+        },
+        "rise-in": {
+          from: { opacity: "0", transform: "translateY(12px) scale(0.98)" },
+          to: { opacity: "1", transform: "translateY(0) scale(1)" },
+        },
         "accordion-down": {
           from: { height: "0" },
           to: { height: "var(--radix-accordion-content-height)" },
@@ -82,6 +102,9 @@ const config = {
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        "cart-bump": "cart-bump 0.45s cubic-bezier(0.22, 1, 0.36, 1)",
+        "route-progress": "route-progress 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite",
+        "rise-in": "rise-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both",
       },
     },
   },

@@ -1,11 +1,11 @@
 import { Metadata } from "next";
-import KetoContent from "./KetoContent";
+import CategoryProductsContent from "../categoria/[slug]/CategoryProductsContent";
 
 export const metadata: Metadata = {
     title: "Keto",
 };
 
-
-export default function Pasteles() {
-    return <KetoContent />;
+// Legacy URL (kept for the sitemap and old links): renders the shared category view.
+export default function KetoPage() {
+    return <CategoryProductsContent slug="keto" />;
 }

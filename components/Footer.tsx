@@ -1,37 +1,42 @@
 import Link from "next/link";
 import PublicImage from "./PublicImage";
+import { focusRing } from "@/lib/ui";
+import { cn } from "@/lib/utils";
+
+const socialBtn = `flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-gray-900/[0.55] text-white transition-[transform,background-color] duration-200 ease-out hover:bg-mainRojo-200 active:scale-[0.92] active:duration-100 motion-reduce:transform-none ${focusRing}`;
+const footerLink = `rounded px-1 py-2 font-poppins text-sm font-medium tracking-[-0.01em] text-gray-700 transition-colors hover:text-mainRojo-200 ${focusRing}`;
 
 export default function Footer() {
 
     return (
-        <footer className="bg-gray-100 p-10">
+        <footer className="border-t border-black/[0.06] bg-[#f5f5f7] px-6 py-10">
             <div className="mx-auto max-w-screen-xl text-center">
 
-                <a className="flex justify-center items-center text-2xl font-semibold text-gray-900">
-                    <PublicImage plain src="/logos/logo_dorado.png" height={80} width={160} alt="icon" />
-                </a>
+                <Link href="/" aria-label="El Postre — Inicio" className={`mx-auto flex w-fit items-center justify-center rounded-md ${focusRing}`}>
+                    <PublicImage plain src="/logos/logo_dorado.png" height={80} width={160} alt="El Postre" className="h-auto w-[140px]" />
+                </Link>
 
 
                 {/* <p className="my-6 text-gray-500 dark:text-gray-400">Open-source library of over 400+ web components and interactive elements built for better web.</p> */}
-                <ul className="flex flex-wrap justify-center items-center my-3 text-gray-900 dark:text-white">
+                <nav aria-label="Pie de página"><ul className="my-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
                     <li>
-                        <a href="/" className="mr-4 hover:underline md:mr-6 ">Inicio</a>
+                        <Link href="/" className={footerLink}>Inicio</Link>
                     </li>
                     <li>
-                        <a href="/#productos" className="mr-4 hover:underline md:mr-6">Productos</a>
+                        <Link href="/#productos" className={footerLink}>Productos</Link>
                     </li>
                     <li>
-                        <a href="/#nosotros" className="mr-4 hover:underline md:mr-6 ">Nosotros</a>
+                        <Link href="/#nosotros" className={footerLink}>Nosotros</Link>
                     </li>
                     <li>
-                        <a href="/carrito" className="mr-4 hover:underline md:mr-6 ">Haz tu pedido</a>
+                        <Link href="/carrito" className={footerLink}>Haz tu pedido</Link>
                     </li>
-                </ul>
+                </ul></nav>
 
-                <div className="flex my-5 justify-center gap-x-2">
+                <div className="my-5 flex justify-center gap-x-3">
 
                     {/* Instagram */}
-                    <Link aria-label="instagram" className="focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-800 opacity-50 w-8 h-8 flex-shrink-0 bg-gray-500 cursor-pointer hover:bg-gray-700 rounded-full flex items-center justify-center" href="https://www.instagram.com/pasteleriaelpostre/" target="blank">
+                    <Link aria-label="Instagram de El Postre" className={socialBtn} href="https://www.instagram.com/pasteleriaelpostre/" target="_blank" rel="noopener noreferrer">
                         <svg width="18" height="17" viewBox="0 0 18 17" fill="none" xmlns="http://www.w3.org/2000/svg">
                             <path
                                 fillRule="evenodd"
@@ -62,7 +67,7 @@ export default function Footer() {
                     </Link> */}
 
                     {/* Facebook */}
-                    <Link aria-label="twitter" className="focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-800 opacity-50 w-8 h-8 flex-shrink-0 bg-gray-500 cursor-pointer hover:bg-gray-700 rounded-full flex items-center justify-center" href="https://www.facebook.com/PasteleriaElPostre" target="blank">
+                    <Link aria-label="Facebook de El Postre" className={socialBtn} href="https://www.facebook.com/PasteleriaElPostre" target="_blank" rel="noopener noreferrer">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 48 48" fill="none">
                             <path
                                 fill="white"
@@ -87,15 +92,16 @@ export default function Footer() {
 
                     {/* Rappi */}
                     <Link
-                        aria-label="twitter"
-                        className="focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-800 opacity-50 w-8 h-8 flex-shrink-0 bg-gray-500 cursor-pointer hover:bg-gray-700 rounded-full flex items-center justify-center"
+                        aria-label="Pide en Rappi"
+                        className={socialBtn}
                         href="https://www.rappi.com.mx/restaurantes/1306704483-el-postre"
-                        target="blank"
+                        target="_blank"
+                        rel="noopener noreferrer"
                     >
                         <PublicImage
                             plain
                             src="/logos/bigote.png"  // Update the path to where your PNG is stored
-                            alt="Rappi"  // Descriptive alternative text for accessibility
+                            alt=""
                             width={25}
                             height={25}
                             sizes="25px"
@@ -103,8 +109,27 @@ export default function Footer() {
                         />
                     </Link>
 
+                    {/* Uber Eats — wordmark only, so the button is a pill instead of a circle to keep it legible */}
+                    <Link
+                        aria-label="Pide en Uber Eats"
+                        className={cn(socialBtn, "w-auto px-3.5")}
+                        href="https://www.ubereats.com/mx/store/pasteleria-el-postre/yfjJHoRHV7qMzMPdcR5wtw?srsltid=AY6E961Md3Lo9iZU8hvjpzdXjb4DJiCRfMr4kkECxkICg0mepXSDjnwq"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        <PublicImage
+                            plain
+                            src="/landing/logo-uber-eats.png"
+                            alt=""
+                            width={73}
+                            height={12}
+                            sizes="73px"
+                            className="block h-3 w-auto"
+                        />
+                    </Link>
+
                     {/* Email */}
-                    <a aria-label="email" className="focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-800 opacity-50 w-8 h-8 flex-shrink-0 bg-gray-500 cursor-pointer hover:bg-gray-700 rounded-full flex items-center justify-center" href="mailto:pasteleriaelpostre@hotmail.com" target="blank">
+                    <a aria-label="Escríbenos por correo" className={socialBtn} href="mailto:pasteleriaelpostre@hotmail.com">
                         <svg width="20" height="20" viewBox="0 0 25 25" fill="white" xmlns="http://www.w3.org/2000/svg">
                             <path d="M1.5 8.67v8.58a3 3 0 0 0 3 3h15a3 3 0 0 0 3-3V8.67l-8.928 5.493a3 3 0 0 1-3.144 0L1.5 8.67Z" />
                             <path d="M22.5 6.908V6.75a3 3 0 0 0-3-3h-15a3 3 0 0 0-3 3v.158l9.714 5.978a1.5 1.5 0 0 0 1.572 0L22.5 6.908Z" />
@@ -113,7 +138,7 @@ export default function Footer() {
 
                 </div>
 
-                <span className="text-sm text-gray-500 sm:text-center dark:text-gray-400">© 2024 El Postre. Sitio creado por <a href="https://pacoguerraq.com" target="_blank" className="font-bold hover:text-gray-700" rel="noopener noreferrer">Pacoguerraq</a>.</span>
+                <span className="text-[13px] text-gray-500">© {new Date().getFullYear()} El Postre. Sitio creado por <a href="https://pacoguerraq.com" target="_blank" className="font-semibold transition-colors hover:text-gray-800" rel="noopener noreferrer">Pacoguerraq</a>.</span>
 
             </div>
         </footer>

@@ -7,16 +7,9 @@ import { formatCurrency } from '@/lib/utils';
 import Link from 'next/link';
 import PublicImage from "@/components/PublicImage";
 
-import { Button } from "@/components/ui/button"
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from "@/components/ui/dialog"
+import Spinner from "@/components/site/Spinner";
+import StatusMessage from "@/components/site/StatusMessage";
+import { btnPrimary, btnSecondary } from "@/lib/ui";
 
 import { format, parse } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -208,186 +201,134 @@ const SuccessContent = () => {
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center" style={{ height: '60vh' }}>
-                <div role="status" className="flex flex-col items-center justify-center">
-                    <svg aria-hidden="true" className="w-8 h-8 text-gray-200 animate-spin fill-gray-500" viewBox="0 0 100 101" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M100 50.5908C100 78.2051 77.6142 100.591 50 100.591C22.3858 100.591 0 78.2051 0 50.5908C0 22.9766 22.3858 0.59082 50 0.59082C77.6142 0.59082 100 22.9766 100 50.5908ZM9.08144 50.5908C9.08144 73.1895 27.4013 91.5094 50 91.5094C72.5987 91.5094 90.9186 73.1895 90.9186 50.5908C90.9186 27.9921 72.5987 9.67226 50 9.67226C27.4013 9.67226 9.08144 27.9921 9.08144 50.5908Z" fill="currentColor" />
-                        <path d="M93.9676 39.0409C96.393 38.4038 97.8624 35.9116 97.0079 33.5539C95.2932 28.8227 92.871 24.3692 89.8167 20.348C85.8452 15.1192 80.8826 10.7238 75.2124 7.41289C69.5422 4.10194 63.2754 1.94025 56.7698 1.05124C51.7666 0.367541 46.6976 0.446843 41.7345 1.27873C39.2613 1.69328 37.813 4.19778 38.4501 6.62326C39.0873 9.04874 41.5694 10.4717 44.0505 10.1071C47.8511 9.54855 51.7191 9.52689 55.5402 10.0491C60.8642 10.7766 65.9928 12.5457 70.6331 15.2552C75.2735 17.9648 79.3347 21.5619 82.5849 25.841C84.9175 28.9121 86.7997 32.2913 88.1811 35.8758C89.083 38.2158 91.5421 39.6781 93.9676 39.0409Z" fill="currentFill" />
-                    </svg>
-                    <span className="sr-only">Cargando...</span>
-                </div>
-                <p className="text-lg ml-2 text-gray-500 hidden sm:block">Estamos generando el resumen del pedido...</p>
-                <p className="text-lg ml-2 text-gray-500 block sm:hidden">Generando el resumen...</p>
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-32 text-center">
+                <Spinner label="Confirmando tu pago y generando el resumen…" />
+                <p className="text-[13px] text-gray-400">No cierres esta ventana.</p>
             </div>
         );
     }
 
     if (!order) {
-        return (<div className="flex flex-col bg-white" style={{ height: '60vh' }}>
-
-            <div className="flex flex-1 items-center justify-center">
-                <div className="mx-auto max-w-xl px-4 text-center">
-                    {/* <h1 className="text-9xl font-extrabold text-gray-500 opacity-50">404</h1> */}
-                    <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
-                        Lo sentimos
-                    </h1>
-
-                    <p className="mt-4 text-gray-500">
-                        {errorMessage}
-                    </p>
-
-                    <Link
-                        href="/"
-                        className="mt-6 inline-block rounded bg-mainAmarillo-100 px-5 py-3 text-sm font-medium text-white hover:bg-yellow-700 hover:shadow-lg focus:outline-none focus:ring"
-                    >
-                        Volver al inicio
-                    </Link>
-                </div>
-            </div>
-        </div>)
+        return (
+            <StatusMessage
+                eyebrow="Algo salió mal"
+                title="No pudimos confirmar tu pedido"
+                message={<>{errorMessage}. Si ya se hizo el cargo, escríbenos por WhatsApp al <a className="font-medium text-mainRojo-200 underline-offset-2 hover:underline" href="https://wa.me/message/7YGGKVWI2T4UJ1" target="_blank" rel="noopener noreferrer">81 2001 6165</a> y lo resolvemos.</>}
+                primary={{ label: "Volver al carrito", href: "/carrito" }}
+                secondary={{ label: "Ir al inicio", href: "/" }}
+            />
+        );
     }
 
+    const pickupDate = format(order.order.pickup_date, "EEEE d 'de' MMMM", { locale: es });
+    const discountAmount = order.order.discount_applied ? order.order.total - order.order.final_price : 0;
+
     return (
-        <>
+        <div className="flex-1 bg-[#f5f5f7]">
+            <div className="mx-auto max-w-3xl px-4 pb-20 pt-10 sm:px-6 sm:pt-14">
 
-            {/* https://www.tailwindir.com/component/invoice-table */}
+                {/* Completion feedback first: what happened and what comes next. */}
+                <div className="text-center">
+                    <span className="mx-auto flex h-16 w-16 animate-rise-in items-center justify-center rounded-full bg-[#1f9d55] text-white shadow-[0_8px_24px_rgba(31,157,85,0.35)] motion-reduce:animate-none">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-8 w-8" aria-hidden><path strokeLinecap="round" strokeLinejoin="round" d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+                    </span>
+                    <h1 className="mt-5 font-poppins text-[28px] font-bold leading-tight tracking-[-0.05em] text-gray-900 sm:text-[34px]">
+                        ¡Gracias por tu compra, {order.client.name.split(' ')[0]}!
+                    </h1>
+                    <p className="mx-auto mt-2 max-w-md text-gray-500">
+                        Recibimos tu pedido. Te enviamos la confirmación a <span className="font-medium text-gray-700">{order.client.email}</span> (revisa también spam).
+                    </p>
+                </div>
 
-            <div className="bg-white">
-                <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:pb-24">
-                    <div >
-                        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
-                            ¡Gracias por tu compra!
-                        </h1>
-                        <p className="mt-2 text-md text-gray-500">
-                            Tu pedido ha sido recibido y está siendo procesado. Recibirás un correo electrónico con la confirmación del pedido (revisar spam).
+                {/* Pickup: the one thing they need to remember */}
+                <section className="mt-8 rounded-2xl bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:p-7" aria-labelledby="pickup-title">
+                    <h2 id="pickup-title" className="text-[13px] font-semibold uppercase tracking-[0.08em] text-mainRojo-200">Recoge tu pedido</h2>
+                    <p className="mt-2 font-poppins text-2xl font-bold tracking-[-0.04em] text-gray-900 first-letter:uppercase">{pickupDate}</p>
+                    <p className="font-poppins text-lg font-medium text-gray-700">{order.order.pickup_hour}</p>
+                    <dl className="mt-5 grid grid-cols-1 gap-4 border-t border-gray-100 pt-5 text-sm sm:grid-cols-2">
+                        <div>
+                            <dt className="text-gray-500">Recoge</dt>
+                            <dd className="mt-0.5 font-medium text-gray-900">{order.order.pickup_person_name}</dd>
+                        </div>
+                        <div>
+                            <dt className="text-gray-500">Dónde</dt>
+                            <dd className="mt-0.5 font-medium text-gray-900">Rio Mississippi Ote. 409, Del Valle, San Pedro</dd>
+                        </div>
+                        {order.order.comments && (
+                            <div className="sm:col-span-2">
+                                <dt className="text-gray-500">Comentarios</dt>
+                                <dd className="mt-0.5 text-gray-900">{order.order.comments}</dd>
+                            </div>
+                        )}
+                    </dl>
+                </section>
+
+                {/* Items + totals */}
+                <section className="mt-6 rounded-2xl bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:p-7" aria-labelledby="items-title">
+                    <div className="flex items-baseline justify-between gap-3">
+                        <h2 id="items-title" className="font-poppins text-xl font-bold tracking-[-0.04em] text-gray-900">Tu pedido</h2>
+                        <p className="text-[13px] text-gray-500">
+                            {format(parseDate(order.order.datetime_ordered), "d 'de' MMMM, yyyy", { locale: es })}
                         </p>
                     </div>
-
-                    <div className="mt-16">
-
-                        <div className="space-y-20">
-                            <div className="rounded-lg bg-gray-50 px-4 py-6 sm:flex sm:items-center sm:justify-between sm:space-x-6 sm:px-6 lg:space-x-8">
-                                <dl className="flex-auto space-y-6 divide-y divide-gray-200 text-sm text-gray-600 sm:grid sm:grid-cols-4 sm:gap-x-6 sm:space-y-0 sm:divide-y-0 lg:w-1/2">
-                                    <div className="flex justify-between sm:block">
-                                        <dt className="font-medium text-gray-900">Ordenado el</dt>
-                                        <dd className="sm:mt-1">
-                                            <p>{format(parseDate(order.order.datetime_ordered), "EEEE d 'de' MMMM, yyyy", { locale: es })}</p>
-                                        </dd>
+                    <ul className="mt-3 divide-y divide-gray-100">
+                        {order?.items?.map((product) => {
+                            const info = productsData[product.product_name];
+                            const row = (
+                                <>
+                                    <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[#f5f5f7]">
+                                        <PublicImage
+                                            src={info?.fotos[0] || "/placeholder.svg"}
+                                            alt=""
+                                            fill
+                                            className="object-cover"
+                                            sizes="64px"
+                                        />
                                     </div>
-                                    <div className="flex justify-between pt-6 sm:block sm:pt-0">
-                                        <dt className='font-medium text-gray-900'>Total</dt>
-                                        <dd className="sm:mt-1 font-normal">{formatCurrency(order.order.total)} mxn</dd>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate font-medium text-gray-900">{product.product_name}</p>
+                                        <p className="text-sm text-gray-500">{product.size} · {product.quantity} × {formatCurrency(product.unit_price)}</p>
                                     </div>
-                                    <div className="flex justify-between pt-6 sm:block sm:pt-0">
-                                        <dt className='font-medium text-gray-900'>Descuento</dt>
-                                        <dd className="sm:mt-1 font-normal">{order.order.discount_applied ? formatCurrency(order.order.total - order.order.final_price) : "0"}</dd>
-                                    </div>
-                                    <div className="flex justify-between pt-6 sm:block sm:pt-0">
-                                        <dt className='font-medium text-gray-900'>Precio final</dt>
-                                        <dd className="sm:mt-1 font-normal">{formatCurrency(order.order.final_price)} mxn</dd>
-                                    </div>
-                                </dl>
-                                <Dialog>
-                                    <DialogTrigger asChild>
-                                        <Button className="mt-6 flex w-full items-center justify-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 sm:mt-0 sm:w-auto">
-                                            Ver Detalles
-                                        </Button>
-                                    </DialogTrigger>
-                                    <DialogContent className="sm:max-w-[425px]">
-                                        <DialogHeader>
-                                            <DialogTitle>Detalles de la orden</DialogTitle>
-                                            <DialogDescription>
-                                                Aquí puedes ver los detalles de tu orden.
-                                            </DialogDescription>
-                                        </DialogHeader>
-                                        <div className="y-4">
-                                            <hr />
-                                            <div className='flex flex-col py-2'>
-                                                <p className='text-sm text-gray-400'>Ordenado por</p>
-                                                <p className='text-md text-gray-800'>{order.client.name}</p>
-                                                <p className='text-md text-gray-800'>{order.client.email} | {order.client.phone}</p>
-                                            </div>
-                                            <hr />
-                                            <div className='flex flex-col py-2'>
-                                                <p className='text-sm text-gray-400'>Persona que recoge</p>
-                                                <p className='text-md text-gray-800'>{order.order.pickup_person_name}</p>
-                                            </div>
-                                            <hr />
-                                            <div className='flex flex-col py-2'>
-                                                <p className='text-sm text-gray-400'>Fecha y hora de recogida</p>
-                                                <p className='text-md text-gray-800'>{format(order.order.pickup_date, "EEEE d 'de' MMMM, yyyy", { locale: es })}</p>
-                                                <p className='text-md text-gray-800'>{order.order.pickup_hour}</p>
-                                            </div>
-                                            <hr />
-                                            <div className='flex flex-col py-2'>
-                                                <p className='text-sm text-gray-400'>Comentarios</p>
-                                                <p className='text-md text-gray-800'>{order.order.comments}</p>
-                                            </div>
-                                            <hr />
-                                        </div>
-                                    </DialogContent>
-                                </Dialog>
-                            </div>
-
-                            <table className="mt-4 w-full text-gray-500 sm:mt-6">
-                                <caption className="sr-only">Products</caption>
-                                <thead className="sr-only text-left text-sm text-gray-500 sm:not-sr-only">
-                                    <tr>
-                                        <th scope="col" className="py-3 pr-8 font-normal sm:w-2/5 lg:w-1/3">
-                                            Producto
-                                        </th>
-                                        <th scope="col" className="hidden w-1/5 py-3 pr-8 font-normal sm:table-cell">
-                                            Precio
-                                        </th>
-                                        <th scope="col" className="hidden py-3 pr-8 font-normal sm:table-cell">
-                                            Cantidad
-                                        </th>
-                                        {/* <th scope="col" className="w-0 py-3 text-right font-normal">
-                                            Info
-                                        </th> */}
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-200 border-b border-gray-200 text-sm border-t">
-                                    {order?.items?.map((product) => (
-                                        <tr key={product.item_id}>
-                                            <td className="py-6 pr-8">
-                                                <div className="flex items-center">
-                                                    <PublicImage
-                                                        src={productsData[product.product_name]?.fotos[0] || "/placeholder.svg"}
-                                                        alt={product.product_name}
-                                                        className="mr-6 h-16 w-16 rounded object-cover object-center"
-                                                        wrapperClassName="mr-6 h-16 w-16 rounded"
-                                                        width={64}
-                                                        height={64}
-                                                        sizes="64px"
-                                                    />
-                                                    <div>
-                                                        <div className="font-medium text-gray-900">{product.product_name} - {product.size}</div>
-                                                        <div className="mt-1 sm:hidden">{formatCurrency(product.unit_price)} x {product.quantity}</div>
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td className="hidden py-6 pr-8 sm:table-cell">{formatCurrency(product.unit_price)}</td>
-                                            <td className="hidden py-6 pr-8 sm:table-cell">{product.quantity}</td>
-                                            <td className="whitespace-nowrap py-6 text-right font-medium">
-                                                <a href={`/productos/${productsData[product.product_name]?.id}`}
-                                                    className="text-mainRojo-100 border p-3 rounded-md hover:bg-mainRojo-100 hover:text-white transition-colors duration-300 ease-in-out focus:outline-none focus:ring-2 focus:ring-mainRojo-100 focus:ring-offset-2"
-                                                >
-                                                    Ver<span className="hidden lg:inline"> Producto</span>
-                                                    <span className="sr-only">, {product.product_name}</span>
-                                                </a>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    <p className="shrink-0 font-medium tabular-nums text-gray-900">{formatCurrency(product.unit_price * product.quantity)}</p>
+                                </>
+                            );
+                            return (
+                                <li key={product.item_id}>
+                                    {info?.id ? (
+                                        <Link href={`/productos/${info.id}`} className="-mx-2 flex items-center gap-4 rounded-xl px-2 py-4 transition-colors hover:bg-gray-50">
+                                            {row}
+                                        </Link>
+                                    ) : (
+                                        <div className="flex items-center gap-4 py-4">{row}</div>
+                                    )}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                    <dl className="mt-2 space-y-2 border-t border-gray-100 pt-4 text-[15px]">
+                        <div className="flex justify-between">
+                            <dt className="text-gray-600">Subtotal</dt>
+                            <dd className="tabular-nums text-gray-900">{formatCurrency(order.order.total)}</dd>
                         </div>
-                    </div>
+                        {discountAmount > 0 && (
+                            <div className="flex justify-between text-[#1f9d55]">
+                                <dt>Descuento</dt>
+                                <dd className="tabular-nums">−{formatCurrency(discountAmount)}</dd>
+                            </div>
+                        )}
+                        <div className="flex items-baseline justify-between pt-1">
+                            <dt className="font-poppins text-lg font-semibold text-gray-900">Total pagado</dt>
+                            <dd className="font-poppins text-xl font-bold tabular-nums text-mainRojo-200">{formatCurrency(order.order.final_price)} <span className="text-xs font-medium text-gray-500">MXN</span></dd>
+                        </div>
+                    </dl>
+                </section>
+
+                <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+                    <Link href="/#productos" className={btnPrimary}>Seguir explorando</Link>
+                    <Link href="/#nosotros" className={btnSecondary}>Cómo llegar a la tienda</Link>
                 </div>
             </div>
-
-
-        </>
+        </div>
     );
 };
 

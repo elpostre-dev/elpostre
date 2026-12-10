@@ -1,6 +1,6 @@
 'use client'
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useState, useEffect, ReactNode } from 'react';
 
 interface Variacion {
     tamanio: string;
@@ -19,73 +19,81 @@ export interface CartItem {
 interface CartContextType {
     cart: CartItem[];
     addToCart: (item: CartItem) => void;
+    /** Puts an item back at a given position (used by "Deshacer" after removing). */
+    restoreCartItem: (item: CartItem, index: number) => void;
     getCartQuantity: () => number;
     getCart: () => CartItem[];
     emptyCart: () => void;
     editCartItem: (productId: number, tamanio: string, changes: Partial<CartItem>) => void;
     removeCartItem: (productId: number, tamanio: string) => void;
     getTotal: () => number;
+    /** True once the cart has been read from localStorage (avoid flashing an "empty cart"). */
+    hydrated: boolean;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
+const sameLine = (a: CartItem, productId: number, tamanio: string) =>
+    a.productId === productId && a.variacion.tamanio === tamanio;
+
 export const CartProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const [cart, setCart] = useState<CartItem[]>([]);
+    const [hydrated, setHydrated] = useState(false);
 
     useEffect(() => {
-        const loadedCart = JSON.parse(localStorage.getItem('cart') || '[]');
-        setCart(loadedCart);
+        try {
+            const loadedCart = JSON.parse(localStorage.getItem('cart') || '[]');
+            setCart(Array.isArray(loadedCart) ? loadedCart : []);
+        } catch {
+            setCart([]);
+        } finally {
+            setHydrated(true);
+        }
     }, []);
 
-    const addToCart = (item: CartItem) => {
-        const updatedCart = [...cart];
-        const existingItemIndex = updatedCart.findIndex(i =>
-            i.productId === item.productId && i.variacion.tamanio === item.variacion.tamanio
-        );
-        if (existingItemIndex > -1) {
-            updatedCart[existingItemIndex].cantidad += item.cantidad;
-        } else {
-            updatedCart.push(item);
-        }
-        setCart(updatedCart);
-        localStorage.setItem('cart', JSON.stringify(updatedCart));
-    };
+    // Single place that persists the cart, after it has been loaded.
+    useEffect(() => {
+        if (hydrated) localStorage.setItem('cart', JSON.stringify(cart));
+    }, [cart, hydrated]);
 
-    const getCartQuantity = () => {
-        return cart.reduce((acc, item) => acc + item.cantidad, 0);
-    };
+    // All updates are functional, so callbacks kept by toasts/timeouts never use a stale cart.
+    const addToCart = useCallback((item: CartItem) => {
+        setCart((prev) => {
+            const i = prev.findIndex((x) => sameLine(x, item.productId, item.variacion.tamanio));
+            if (i === -1) return [...prev, item];
+            const next = [...prev];
+            next[i] = { ...next[i], cantidad: next[i].cantidad + item.cantidad };
+            return next;
+        });
+    }, []);
 
-    const getCart = () => {
-        return cart;
-    };
+    const restoreCartItem = useCallback((item: CartItem, index: number) => {
+        setCart((prev) => {
+            if (prev.some((x) => sameLine(x, item.productId, item.variacion.tamanio))) return prev;
+            const next = [...prev];
+            next.splice(Math.min(Math.max(index, 0), next.length), 0, item);
+            return next;
+        });
+    }, []);
 
-    const emptyCart = () => {
-        setCart([]);
-        localStorage.setItem('cart', JSON.stringify([]));
-    };
+    const getCartQuantity = () => cart.reduce((acc, item) => acc + item.cantidad, 0);
 
-    const editCartItem = (productId: number, tamanio: string, changes: Partial<CartItem>) => {
-        let updatedCart = [...cart];
-        const itemIndex = updatedCart.findIndex(i => i.productId === productId && i.variacion.tamanio === tamanio);
-        if (itemIndex > -1) {
-            updatedCart[itemIndex] = { ...updatedCart[itemIndex], ...changes };
-            setCart(updatedCart);
-            localStorage.setItem('cart', JSON.stringify(updatedCart));
-        }
-    };
+    const getCart = () => cart;
 
-    const removeCartItem = (productId: number, tamanio: string) => {
-        let updatedCart = cart.filter(i => !(i.productId === productId && i.variacion.tamanio === tamanio));
-        setCart(updatedCart);
-        localStorage.setItem('cart', JSON.stringify(updatedCart));
-    };
+    const emptyCart = useCallback(() => setCart([]), []);
 
-    const getTotal = () => {
-        return cart.reduce((acc, item) => acc + item.cantidad * item.variacion.precio, 0);
-    }
+    const editCartItem = useCallback((productId: number, tamanio: string, changes: Partial<CartItem>) => {
+        setCart((prev) => prev.map((x) => (sameLine(x, productId, tamanio) ? { ...x, ...changes } : x)));
+    }, []);
+
+    const removeCartItem = useCallback((productId: number, tamanio: string) => {
+        setCart((prev) => prev.filter((x) => !sameLine(x, productId, tamanio)));
+    }, []);
+
+    const getTotal = () => cart.reduce((acc, item) => acc + item.cantidad * item.variacion.precio, 0);
 
     return (
-        <CartContext.Provider value={{ cart, addToCart, getCartQuantity, getCart, emptyCart, editCartItem, removeCartItem, getTotal }}>
+        <CartContext.Provider value={{ cart, addToCart, restoreCartItem, getCartQuantity, getCart, emptyCart, editCartItem, removeCartItem, getTotal, hydrated }}>
             {children}
         </CartContext.Provider>
     );

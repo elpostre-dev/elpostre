@@ -71,31 +71,55 @@
     @apply border-border;
   }
 
+  html {
+    /* Anchor jumps (/#productos) land below the sticky navbar. */
+    scroll-padding-top: 5.5rem;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* No double-tap-to-zoom delay on controls: feedback must be instant on touch. */
+  a,
+  button,
+  [role="button"],
+  input,
+  select,
+  textarea,
+  label {
+    touch-action: manipulation;
   }
 }
 
-@keyframes slideDown {
-  from {
-    transform: scaleY(0);
-    transform-origin: top;
-    opacity: 0;
-  }
+/* Translucent chrome (navbar) — solid when the user asks for less transparency. */
+.material-bar {
+  background-color: rgb(255 255 255 / 0.78);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
 
-  to {
-    transform: scaleY(1);
-    transform-origin: top;
-    opacity: 1;
+@media (prefers-reduced-transparency: reduce) {
+  .material-bar {
+    background-color: rgb(255 255 255);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 
-.menu-animate-enter {
-  animation: slideDown 0.3s ease-out forwards;
-}
-
-.menu-animate-leave {
-  animation: slideDown 0.3s ease-in reverse;
+@media (prefers-contrast: more) {
+  .material-bar {
+    background-color: rgb(255 255 255);
+    border-bottom-color: rgb(0 0 0 / 0.4);
+  }
 }
 
 @media (min-width: 768px) {
@@ -111,4 +135,35 @@
   .link-underline-md:hover::after {
     width: 100%;
   }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* react-toastify: let custom toast content use the full width (undo button never clips),
+   and match the site's rounded, soft surfaces. */
+.Toastify__toast {
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.12);
+  font-family: inherit;
+}
+.Toastify__toast-body > div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.Toastify__toast-body {
+  min-width: 0;
+}
+:root {
+  --toastify-toast-width: 360px;
+}
+
+/* Navigation feedback: the link that was tapped stays visibly "pressed" while the page loads. */
+html[data-navigating] {
+  cursor: progress;
+}
+[data-nav-pending] {
+  opacity: 0.6;
+  transition: opacity 150ms ease-out;
 }

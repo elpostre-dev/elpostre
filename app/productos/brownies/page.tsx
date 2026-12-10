@@ -1,10 +1,11 @@
 import { Metadata } from "next";
-import BrowniesContent from "./BrowniesContent";
+import CategoryProductsContent from "../categoria/[slug]/CategoryProductsContent";
 
 export const metadata: Metadata = {
     title: "Brownies",
 };
 
-export default function Brownies() {
-    return <BrowniesContent />;
+// Legacy URL (kept for the sitemap and old links): renders the shared category view.
+export default function BrowniesPage() {
+    return <CategoryProductsContent slug="brownies" />;
 }

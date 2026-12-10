@@ -1,11 +1,11 @@
 import { Metadata } from "next";
-import GalletasContent from "./GalletasContents";
+import CategoryProductsContent from "../categoria/[slug]/CategoryProductsContent";
 
 export const metadata: Metadata = {
     title: "Galletas",
 };
 
-
-export default function Pasteles() {
-    return <GalletasContent />;
+// Legacy URL (kept for the sitemap and old links): renders the shared category view.
+export default function GalletasPage() {
+    return <CategoryProductsContent slug="galletas" />;
 }

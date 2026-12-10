@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { signOut } from 'next-auth/react';
 import { useEffect, useRef, useState } from 'react';
 import ReportModal from './ReportModal';
+import { focusRing } from '@/lib/ui';
+import { cn } from '@/lib/utils';
 
 export default function NavBarAdmin() {
     const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -18,8 +20,15 @@ export default function NavBarAdmin() {
                 setDropdownOpen(false);
             }
         }
+        function handleKey(e: KeyboardEvent) {
+            if (e.key === 'Escape') setDropdownOpen(false);
+        }
         document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
+        document.addEventListener('keydown', handleKey);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            document.removeEventListener('keydown', handleKey);
+        };
     }, []);
 
     function openReport() {
@@ -29,29 +38,33 @@ export default function NavBarAdmin() {
 
     return (
         <>
-            <nav className="sticky top-0 bg-white z-20 shadow-lg">
-                <div className="max-w-screen-xl flex flex-wrap items-center justify-between mx-auto p-4">
-                    <Link href="" className="flex items-center space-x-3 rtl:space-x-reverse">
-                        <Image src="/logos/logo_dorado.png" height={60} width={120} alt="icon" className='p-1' />
+            <nav className="material-bar sticky top-0 z-20 border-b border-black/[0.06]">
+                <div className="mx-auto flex h-16 max-w-screen-xl items-center justify-between px-4 sm:px-6">
+                    <Link href="/admin" aria-label="Panel de administrador" className={cn("flex items-center rounded-md", focusRing)}>
+                        <Image src="/logos/logo_dorado.png" height={60} width={120} alt="El Postre" className="h-auto w-[104px]" />
                     </Link>
 
                     <div ref={dropdownRef} className="relative">
                         <button
                             onClick={() => setDropdownOpen((prev) => !prev)}
-                            className='flex gap-2 items-center border border-black rounded-lg p-2 hover:bg-gray-50'
+                            aria-haspopup="menu"
+                            aria-expanded={dropdownOpen}
+                            aria-label="Menú de administrador"
+                            className={cn('flex min-h-10 items-center gap-2 rounded-full border border-gray-300 bg-white px-3 text-gray-800 transition-[transform,border-color] duration-150 hover:border-gray-400 active:scale-[0.97] motion-reduce:transform-none', focusRing)}
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="size-6">
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
                             </svg>
-                            <p className='font-semibold uppercase hidden sm:block'>Administrador</p>
+                            <p className='hidden font-poppins text-sm font-semibold sm:block'>Administrador</p>
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="size-4 hidden sm:block">
                                 <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
                             </svg>
                         </button>
 
                         {dropdownOpen && (
-                            <div className="absolute right-0 top-full mt-2 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-30 overflow-hidden">
+                            <div role="menu" className="absolute right-0 top-full z-30 mt-2 w-52 origin-top-right animate-rise-in overflow-hidden rounded-xl border border-black/[0.06] bg-white shadow-[0_12px_32px_rgba(0,0,0,0.12)] motion-reduce:animate-none">
                                 <button
+                                    role="menuitem"
                                     onClick={openReport}
                                     className="flex items-center gap-2 w-full px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 text-left"
                                 >
@@ -62,6 +75,7 @@ export default function NavBarAdmin() {
                                 </button>
                                 <div className="border-t border-gray-100" />
                                 <button
+                                    role="menuitem"
                                     onClick={() => signOut({ callbackUrl: '/' })}
                                     className="flex items-center gap-2 w-full px-4 py-3 text-sm text-red-600 hover:bg-red-50 text-left"
                                 >

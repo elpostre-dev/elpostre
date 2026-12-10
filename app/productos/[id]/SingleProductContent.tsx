@@ -1,41 +1,22 @@
 'use client'
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from "next/link";
 import PublicImage from "@/components/PublicImage";
-import {
-    Breadcrumb,
-    BreadcrumbItem,
-    BreadcrumbLink,
-    BreadcrumbList,
-    BreadcrumbPage,
-    BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb"
 import NavBar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import {
-    Select,
-    SelectContent,
-    SelectGroup,
-    SelectItem,
-    SelectLabel,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select"
-import { ToastContainer, toast } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
-import {
     Dialog,
-    DialogClose,
     DialogContent,
     DialogDescription,
-    DialogFooter,
     DialogHeader,
     DialogTitle,
-    DialogTrigger,
 } from "@/components/ui/dialog"
 import { useCart } from '@/lib/CartContext';
-import Modal from '@/components/Modal';
+import { Breadcrumbs } from '@/components/site/PageHeader';
+import StatusMessage from '@/components/site/StatusMessage';
+import { btnGhost, btnPrimary, btnSecondary, focusRing } from '@/lib/ui';
+import { cn, formatCurrency } from '@/lib/utils';
 
 interface ProductVariation {
     id: number;
@@ -59,374 +40,374 @@ interface Product {
     variaciones: ProductVariation[];
 }
 
+const MAX_QTY = 5;
+const WHATSAPP_URL = 'https://wa.me/message/7YGGKVWI2T4UJ1';
+
+function slugify(value: string) {
+    return value
+        .normalize("NFD")
+        .replace(/[̀-ͯ]/g, "")
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Photo gallery: a native scroll-snap row (real momentum on touch, swipe between photos)
+ * kept in sync with the thumbnails and dots.
+ */
+function Gallery({ fotos, nombre }: { fotos: string[]; nombre: string }) {
+    const images = fotos.length ? fotos : ["/placeholder.svg"];
+    const scroller = useRef<HTMLDivElement>(null);
+    const [index, setIndex] = useState(0);
+
+    const onScroll = () => {
+        const el = scroller.current;
+        if (!el) return;
+        const i = Math.round(el.scrollLeft / el.clientWidth);
+        if (i !== index) setIndex(i);
+    };
+
+    const goTo = (i: number) => {
+        const el = scroller.current;
+        if (!el) return;
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        el.scrollTo({ left: i * el.clientWidth, behavior: reduce ? 'auto' : 'smooth' });
+        setIndex(i);
+    };
+
+    return (
+        <div className="w-full lg:sticky lg:top-24">
+            <div className="relative overflow-hidden rounded-2xl bg-[#f5f5f7]">
+                <div
+                    ref={scroller}
+                    onScroll={onScroll}
+                    className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    aria-roledescription="carrusel"
+                    aria-label={`Fotos de ${nombre}`}
+                >
+                    {images.map((foto, i) => (
+                        <div
+                            key={`${foto}-${i}`}
+                            className="relative aspect-square w-full shrink-0 snap-center"
+                            aria-roledescription="foto"
+                            aria-label={`${i + 1} de ${images.length}`}
+                        >
+                            <PublicImage
+                                src={foto}
+                                alt={i === 0 ? nombre : `${nombre}, foto ${i + 1}`}
+                                fill
+                                priority={i === 0}
+                                className="object-contain p-3 sm:p-5"
+                                sizes="(min-width: 1024px) 560px, 100vw"
+                            />
+                        </div>
+                    ))}
+                </div>
+
+                {images.length > 1 && (
+                    <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center gap-1.5 lg:hidden" aria-hidden>
+                        {images.map((_, i) => (
+                            <span
+                                key={i}
+                                className={cn(
+                                    'h-1.5 rounded-full bg-gray-900/30 transition-all duration-300',
+                                    i === index ? 'w-4 bg-gray-900/70' : 'w-1.5'
+                                )}
+                            />
+                        ))}
+                    </div>
+                )}
+            </div>
+
+            {images.length > 1 && (
+                <div className="mt-4 hidden flex-wrap justify-center gap-3 lg:flex">
+                    {images.map((foto, i) => (
+                        <button
+                            key={`${foto}-thumb-${i}`}
+                            type="button"
+                            onClick={() => goTo(i)}
+                            aria-label={`Ver foto ${i + 1}`}
+                            aria-current={i === index}
+                            className={cn(
+                                'relative h-20 w-20 overflow-hidden rounded-xl bg-[#f5f5f7] ring-2 ring-offset-2 transition-[box-shadow,transform] duration-200 active:scale-95 motion-reduce:transform-none',
+                                i === index ? 'ring-mainRojo-200' : 'ring-transparent hover:ring-gray-300',
+                                focusRing,
+                            )}
+                        >
+                            <PublicImage src={foto} alt="" fill className="object-contain p-1" sizes="80px" />
+                        </button>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
 export default function SingleProduct({ originalProduct }: { originalProduct: Product | null }) {
+    const producto = originalProduct;
 
-    const [producto, setProducto] = useState<Product | null>(null);
-    const [currentImage, setCurrentImage] = useState<string>("");
-    const [tamanio, setTamanio] = useState<any>("");
-    const [categoria, setCategoria] = useState<string>("");
-    const [productoCargado, setProductoCargado] = useState<Boolean>(false);
+    const [selected, setSelected] = useState(0);
+    const [cantidad, setCantidad] = useState(1);
+    const [addedOpen, setAddedOpen] = useState(false);
+    const [sizesOpen, setSizesOpen] = useState(false);
 
-    const [cartImage, setCartImage] = useState<string>("");
-    const [variacion, setVariacion] = useState<any>(null);
-    const [productName, setProductName] = useState<string>("");
-    const [cantidad, setCantidad] = useState<number>(1);
-
-    const [isModalOpen, setIsModalOpen] = useState(false);
-
-    const openModal = () => setIsModalOpen(true);
-    const closeModal = () => setIsModalOpen(false);
-
+    // A different product (client navigation) starts from a clean selection.
     useEffect(() => {
-        console.log("originalProduct", originalProduct);
-        if (originalProduct) {
-            setProductoCargado(true);
-            setProducto(originalProduct);
-            setCartImage(originalProduct.fotos[0]);
-            setCurrentImage(originalProduct.fotos[0]);
-            setTamanio(originalProduct.variaciones[0].tamanio);
-            setVariacion(originalProduct.variaciones[0]);
-            setProductName(originalProduct.nombre);
-            const fallbackSlug = originalProduct.categoria_nombre
-                .normalize("NFD")
-                .replace(/[\u0300-\u036f]/g, "")
-                .toLowerCase()
-                .trim()
-                .replace(/[^a-z0-9]+/g, "-")
-                .replace(/^-+|-+$/g, "");
-            setCategoria(originalProduct.categoria_slug || fallbackSlug);
-        } else {
-            setProductoCargado(true);
-            setProducto(null);
-        }
-    }, [originalProduct]);
-
-    useEffect(() => {
-        const variacionNueva = producto?.variaciones.find((v) => v.tamanio === tamanio);
-        setVariacion(variacionNueva);
-    }, [tamanio]);
+        setSelected(0);
+        setCantidad(1);
+    }, [producto?.id]);
 
     const { addToCart } = useCart();
 
+    if (!producto) {
+        return (
+            <main className="flex min-h-screen flex-col bg-white">
+                <NavBar />
+                <StatusMessage
+                    eyebrow="Producto no encontrado"
+                    title="Este postre ya no está disponible"
+                    message="Puede que haya salido del catálogo. Descubre lo que tenemos hoy para ti."
+                    primary={{ label: "Ver productos", href: "/#productos" }}
+                    secondary={{ label: "Volver al inicio", href: "/" }}
+                />
+                <Footer />
+            </main>
+        );
+    }
+
+    const categoriaSlug = producto.categoria_slug || slugify(producto.categoria_nombre);
+    const categoriaHref = `/productos/categoria/${categoriaSlug}`;
+    const variacion = producto.variaciones[selected] ?? producto.variaciones[0];
+    const precio = Number(variacion?.precio ?? 0);
+    const hasPrice = precio > 0;
+    const showSizeGuide = producto.categoria_id == 1 || producto.id == 37 || producto.id == 38;
+
     const handleAddToCart = () => {
+        if (!variacion) return;
         addToCart({
-            productId: Number(producto?.id),
-            nombre: productName,
-            cantidad: cantidad,
-            photo: cartImage,
+            productId: Number(producto.id),
+            nombre: producto.nombre,
+            cantidad,
+            photo: producto.fotos[0],
             variacion: {
                 tamanio: variacion.tamanio,
                 precio: variacion.precio,
                 personas: variacion.personas,
             }
         });
-        toast.success('Producto agregado exitosamente', {
-            position: "bottom-right",
-            autoClose: 3000,
-            hideProgressBar: false,
-            closeOnClick: true,
-            pauseOnHover: true,
-            draggable: true,
-            progress: undefined,
-            // theme: "colored",
-        });
-        // router.push("/carrito");
+        setAddedOpen(true);
     };
 
-
-    // https://readymadeui.com/tailwind/ecommerce/ecommerce-product-view-template
     return (
-        <main className="flex min-h-screen flex-col">
-
-            {/* NAVBAR */}
+        <main className="flex min-h-screen flex-col bg-white">
             <NavBar />
 
-            {!productoCargado ?
+            <div className="mx-auto w-full max-w-[1200px] px-4 pt-6 sm:px-6 sm:pt-8">
+                <Breadcrumbs
+                    items={[
+                        { label: "Inicio", href: "/" },
+                        { label: "Productos", href: "/#productos" },
+                        { label: producto.categoria_nombre, href: categoriaHref },
+                        { label: producto.nombre },
+                    ]}
+                />
+            </div>
 
-                <div className="flex-grow flex items-center justify-center">
-                    <div role="status" className="flex flex-col items-center justify-center">
-                        <svg aria-hidden="true" className="w-8 h-8 text-gray-200 animate-spin dark:text-gray-600 fill-blue-600" viewBox="0 0 100 101" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M100 50.5908C100 78.2051 77.6142 100.591 50 100.591C22.3858 100.591 0 78.2051 0 50.5908C0 22.9766 22.3858 0.59082 50 0.59082C77.6142 0.59082 100 22.9766 100 50.5908ZM9.08144 50.5908C9.08144 73.1895 27.4013 91.5094 50 91.5094C72.5987 91.5094 90.9186 73.1895 90.9186 50.5908C90.9186 27.9921 72.5987 9.67226 50 9.67226C27.4013 9.67226 9.08144 27.9921 9.08144 50.5908Z" fill="currentColor" />
-                            <path d="M93.9676 39.0409C96.393 38.4038 97.8624 35.9116 97.0079 33.5539C95.2932 28.8227 92.871 24.3692 89.8167 20.348C85.8452 15.1192 80.8826 10.7238 75.2124 7.41289C69.5422 4.10194 63.2754 1.94025 56.7698 1.05124C51.7666 0.367541 46.6976 0.446843 41.7345 1.27873C39.2613 1.69328 37.813 4.19778 38.4501 6.62326C39.0873 9.04874 41.5694 10.4717 44.0505 10.1071C47.8511 9.54855 51.7191 9.52689 55.5402 10.0491C60.8642 10.7766 65.9928 12.5457 70.6331 15.2552C75.2735 17.9648 79.3347 21.5619 82.5849 25.841C84.9175 28.9121 86.7997 32.2913 88.1811 35.8758C89.083 38.2158 91.5421 39.6781 93.9676 39.0409Z" fill="currentFill" />
-                        </svg>
-                        <span className="sr-only">Cargando...</span>
-                    </div>
-                </div>
+            <div className="mx-auto grid w-full max-w-[1200px] grid-cols-1 items-start gap-8 px-4 pb-16 pt-6 sm:px-6 lg:grid-cols-2 lg:gap-14 lg:pt-8">
 
-                :
+                <Gallery fotos={producto.fotos} nombre={producto.nombre} />
 
-                producto == null ?
+                <div className="min-w-0">
+                    <Link
+                        href={categoriaHref}
+                        className={cn('inline-flex rounded-full bg-mainRojo-200/[0.08] px-3 py-1 text-xs font-semibold uppercase tracking-[0.06em] text-mainRojo-200 transition-colors hover:bg-mainRojo-200/[0.14]', focusRing)}
+                    >
+                        {producto.categoria_nombre}
+                    </Link>
 
-                    <div className="flex flex-col bg-white" style={{ height: '60vh' }}>
+                    <h1 className="mt-3 font-poppins text-[30px] font-bold leading-[1.1] tracking-[-0.05em] text-gray-900 sm:text-[38px]">
+                        {producto.nombre}
+                    </h1>
 
-                        <div className="flex flex-1 items-center justify-center">
-                            <div className="mx-auto max-w-xl px-4 text-center">
-                                <h1 className="text-9xl font-extrabold text-gray-500 opacity-50">404</h1>
-                                <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
-                                    Lo sentimos
-                                </h1>
+                    {hasPrice && (
+                        <p className="mt-3 font-poppins text-2xl font-semibold tabular-nums tracking-[-0.02em] text-mainRojo-200" aria-live="polite">
+                            {formatCurrency(precio)}
+                            <span className="ml-2 align-middle text-sm font-normal text-gray-500">MXN</span>
+                        </p>
+                    )}
 
-                                <p className="mt-4 text-gray-500">
-                                    La página que buscas no existe o fue eliminada.
-                                </p>
+                    {producto.descripcion && (
+                        <p className="mt-5 text-[17px] leading-relaxed text-gray-600">{producto.descripcion}</p>
+                    )}
 
-                                <a
-                                    href="/"
-                                    className="mt-6 inline-block rounded bg-mainAmarillo-100 px-5 py-3 text-sm font-medium text-white hover:bg-yellow-700 hover:shadow-lg focus:outline-none focus:ring"
-                                >
-                                    Volver al inicio
-                                </a>
+                    {/* Tamaño */}
+                    {producto.variaciones.length > 0 && (
+                        <fieldset className="mt-8">
+                            <div className="mb-3 flex items-baseline justify-between gap-4">
+                                <legend className="font-poppins text-base font-semibold tracking-[-0.02em] text-gray-900">Tamaño</legend>
+                                {showSizeGuide && (
+                                    <button type="button" onClick={() => setSizesOpen(true)} className={cn(btnGhost, 'min-h-9 -mr-3 px-3')}>
+                                        Guía de tamaños
+                                    </button>
+                                )}
                             </div>
-                        </div>
-                    </div>
-
-                    :
-
-                    <>
-
-                        {/* BREADCRUMB */}
-                        <div className="px-10 py-5 bg-red-50">
-                            <Breadcrumb>
-                                <BreadcrumbList>
-                                    <BreadcrumbItem>
-                                        <BreadcrumbLink asChild>
-                                            <Link href="/">Inicio</Link>
-                                        </BreadcrumbLink>
-                                    </BreadcrumbItem>
-                                    <BreadcrumbSeparator />
-                                    <BreadcrumbItem>
-                                        <BreadcrumbLink asChild>
-                                            <Link href="/#productos">Productos</Link>
-                                        </BreadcrumbLink>
-                                    </BreadcrumbItem>
-                                    <BreadcrumbSeparator />
-                                    <BreadcrumbItem>
-                                        <BreadcrumbLink asChild>
-                                            <Link href={`/productos/categoria/${categoria}`}>{producto.categoria_nombre}</Link>
-                                        </BreadcrumbLink>
-                                    </BreadcrumbItem>
-                                    <BreadcrumbSeparator />
-                                    <BreadcrumbItem>
-                                        <BreadcrumbPage>{producto.nombre}</BreadcrumbPage>
-                                    </BreadcrumbItem>
-                                </BreadcrumbList>
-                            </Breadcrumb>
-                        </div>
-
-                        {/* Product */}
-                        <div className="font-[sans-serif]">
-                            <div className="p-6 py-10 lg:max-w-7xl max-w-2xl mx-auto">
-                                <div className="grid items-start grid-cols-1 lg:grid-cols-2 gap-10">
-
-                                    {/* Fotos */}
-                                    <div className="w-full lg:sticky top-0 text-center">
-                                        <div className="relative my-auto h-[420px] w-full rounded-xl border">
-                                            <PublicImage
-                                                src={currentImage || "/placeholder.svg"}
-                                                alt="Product"
-                                                fill
-                                                className="rounded-xl object-contain p-2"
-                                                sizes="(min-width: 1024px) 50vw, 100vw"
+                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                {producto.variaciones.map((v, i) => {
+                                    const checked = i === selected;
+                                    return (
+                                        <label
+                                            key={v.id ?? i}
+                                            className={cn(
+                                                'relative flex min-h-[64px] cursor-pointer items-center justify-between gap-3 rounded-xl border bg-white px-4 py-3 transition-[border-color,box-shadow,transform,background-color] duration-150 active:scale-[0.985] motion-reduce:transform-none',
+                                                'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-mainRojo-200 has-[:focus-visible]:ring-offset-2',
+                                                checked
+                                                    ? 'border-mainRojo-200 bg-mainRojo-200/[0.04] shadow-[0_0_0_1px_theme(colors.mainRojo.200)]'
+                                                    : 'border-gray-200 hover:border-gray-400'
+                                            )}
+                                        >
+                                            <input
+                                                type="radio"
+                                                name="tamanio"
+                                                value={i}
+                                                checked={checked}
+                                                onChange={() => setSelected(i)}
+                                                className="sr-only"
                                             />
-                                        </div>
-                                        <div className="flex flex-wrap gap-x-8 gap-y-6 justify-center mx-auto mt-6">
-                                            {producto.fotos.map((foto, index) => (
-                                                <PublicImage
-                                                    key={index}
-                                                    src={foto || "/placeholder.svg"}
-                                                    alt="Product"
-                                                    className="w-20 cursor-pointer rounded-xl object-contain border"
-                                                    wrapperClassName="w-20 h-20 rounded-xl border"
-                                                    onClick={() => setCurrentImage(foto)}
-                                                    width={80}
-                                                    height={80}
-                                                    sizes="80px"
-                                                />
-                                            ))}
-                                        </div>
-                                    </div>
+                                            <span className="min-w-0">
+                                                <span className="block font-medium leading-tight text-gray-900">{v.tamanio}</span>
+                                                {v.personas && <span className="mt-0.5 block text-[13px] text-gray-500">{v.personas}</span>}
+                                            </span>
+                                            {Number(v.precio) > 0 && (
+                                                <span className="shrink-0 font-poppins text-sm font-semibold tabular-nums text-gray-900">
+                                                    {formatCurrency(Number(v.precio))}
+                                                </span>
+                                            )}
+                                        </label>
+                                    );
+                                })}
+                            </div>
+                        </fieldset>
+                    )}
 
-                                    {/* Detalles */}
-                                    <div>
-
-
-                                        {/* nombre */}
-                                        <div>
-                                            <h2 className="text-2xl font-extrabold text-mainRojo-100 uppercase">{producto.nombre}</h2>
-                                            <p className="text-md text-gray-400 mt-2">{producto.categoria_nombre}</p>
-                                        </div>
-
-                                        <hr className="my-8" />
-
-                                        {/* descripcion */}
-                                        <div>
-                                            <h3 className="text-lg font-bold text-gray-800">Descripción</h3>
-                                            <p className="text-gray-400 text-lg my-2">
-                                                {producto.descripcion}
-                                            </p>
-                                            {
-                                                producto.categoria_id == 1 || producto.id == 37 || producto.id == 38 ?
-                                                    <div className="flex flex-wrap gap-4">
-                                                        <button
-                                                            type="button"
-                                                            className="min-w-[200px] px-4 py-3 bg-gray-800 hover:bg-gray-500 hover:shadow-lg focus:ring-2 text-white text-sm font-bold rounded"
-                                                            onClick={openModal}
-                                                        >
-                                                            Ver tamaños
-                                                        </button>
-                                                        <Modal
-                                                            isOpen={isModalOpen}
-                                                            onClose={closeModal}
-                                                            title={"Referencia de tamaños"}
-                                                            imageSrc={producto.categoria_id == 1 ? "/tamanios/tamanios_pasteles.jpg" : "/tamanios/tamanios_galletas.jpg"}
-                                                        />
-                                                    </div>
-                                                    :
-                                                    <></>
-                                            }
-                                        </div>
-
-                                        <hr className="my-8" />
-
-                                        {/* precio y personas */}
-                                        <div className="flex flex-wrap gap-4 items-start">
-                                            <div>
-                                                <p className="text-gray-800 text-3xl font-bold">
-                                                    {variacion?.precio > 0 ? `$${variacion?.precio}` : ``}
-                                                </p>
-                                                <p className="text-gray-400 text-xl mt-1">
-                                                    {variacion?.tamanio}
-                                                    <br />
-                                                    <span className="text-lg">{variacion?.personas}</span>
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        <hr className="my-8" />
-
-                                        {/* cantidad */}
-                                        <div className=''>
-                                            <h3 className="text-lg font-bold text-gray-800">Cantidad</h3>
-                                            <div className="relative flex items-center max-w-[8rem] mt-2">
-                                                <button type="button" onClick={() => setCantidad(cantidad - 1)} disabled={cantidad == 1} className="bg-gray-100 hover:bg-gray-200 border border-gray-300 rounded-s-lg p-3 h-11 focus:ring-gray-100 focus:ring-2 focus:outline-none">
-                                                    <svg className="w-3 h-3 text-gray-900 dark:text-white" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 18 2">
-                                                        <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M1 1h16" />
-                                                    </svg>
-                                                </button>
-                                                <input type="text" className="bg-gray-50 border-x-0 border-gray-300 h-11 text-center text-gray-900 text-sm focus:ring-blue-500 focus:border-blue-500 block w-full py-2.5"
-                                                    placeholder="999" value={cantidad} required />
-                                                <button type="button" onClick={() => setCantidad(cantidad + 1)} disabled={cantidad == 5} className="bg-gray-100 hover:bg-gray-200 border border-gray-300 rounded-e-lg p-3 h-11 focus:ring-gray-100 focus:ring-2 focus:outline-none">
-                                                    <svg className="w-3 h-3 text-gray-900" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 18 18">
-                                                        <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 1v16M1 9h16" />
-                                                    </svg>
-                                                </button>
-                                            </div>
-                                            {/* <p id="helper-text-explanation" className="mt-2 text-sm text-gray-500">Please select a 5 digit number from 0 to 9.</p> */}
-                                        </div>
-
-                                        {/* tamaño */}
-                                        <div className='mt-6'>
-                                            <h3 className="text-lg font-bold text-gray-800">Tamaño</h3>
-                                            <div className='mt-2 w-full'>
-                                                <Select
-                                                    value={tamanio}
-                                                    defaultValue={producto.variaciones[0].tamanio}
-                                                    onValueChange={value => setTamanio(value)}
-                                                >
-                                                    <SelectTrigger className="w-[350px]">
-                                                        <SelectValue placeholder="Elige un tamaño..." />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectGroup>
-                                                            {/* <SelectLabel>Fruits</SelectLabel> */}
-                                                            {producto.variaciones.map((variacion, index) => (
-                                                                <SelectItem
-                                                                    key={index}
-                                                                    value={variacion.tamanio}>{variacion.tamanio} {variacion.precio > 0 ? `- $${variacion.precio}` : ``}
-                                                                </SelectItem>
-                                                            ))}
-                                                        </SelectGroup>
-                                                    </SelectContent>
-                                                </Select>
-                                            </div>
-                                        </div>
-
-                                        <hr className="my-8" />
-
-                                        {/* Boton agregar - dialog success */}
-                                        {producto?.en_venta ?
-                                            <Dialog>
-                                                <DialogTrigger asChild>
-                                                    <div className="flex flex-wrap gap-4">
-                                                        <button type="button" onClick={handleAddToCart} className="min-w-[200px] px-4 py-3 bg-gray-800 hover:bg-gray-500 hover:shadow-lg focus:ring-2 text-white text-sm font-bold rounded">
-                                                            Agregar al carrito
-                                                        </button>
-                                                    </div>
-                                                </DialogTrigger>
-                                                <DialogContent className="sm:max-w-md p-4 bg-white rounded-lg shadow">
-                                                    <DialogHeader>
-                                                        <DialogTitle style={{ display: 'flex', alignItems: 'center' }}>
-                                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style={{ width: '24px', height: '24px', marginRight: '8px', color: 'green' }}>
-                                                                <path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12Zm13.36-1.814a.75.75 0 1 0-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 0 0-1.06 1.06l2.25 2.25a.75.75 0 0 0 1.14-.094l3.75-5.25Z" clip-rule="evenodd" />
-                                                            </svg>
-                                                            Producto agregado
-                                                        </DialogTitle>
-                                                    </DialogHeader>
-                                                    <hr />
-                                                    <div className="flex my-4">
-                                                        {/* Product Image */}
-                                                        <div className="w-1/3">
-                                                            <PublicImage
-                                                                src={cartImage || "/placeholder.svg"}
-                                                                alt={producto.nombre}
-                                                                className="rounded-lg shadow-lg"
-                                                                wrapperClassName="rounded-lg shadow-lg"
-                                                                width={600}
-                                                                height={600}
-                                                                sizes="33vw"
-                                                            />
-                                                        </div>
-                                                        {/* Product Details */}
-                                                        <div className="w-2/3 ml-4">
-                                                            <h3 className="text-lg font-semibold">{producto.nombre}</h3>
-                                                            <p>Cantidad: {cantidad}</p>
-                                                            <p>Variación: {variacion?.tamanio}</p>
-                                                            <p>Total: ${variacion?.precio * cantidad}</p>
-                                                        </div>
-                                                    </div>
-                                                    <DialogFooter className="flex justify-center mx-auto">
-                                                        <Link href={'/productos'} className="px-4 py-3 m-2 bg-gray-800 hover:bg-gray-600 hover:shadow-lg focus:ring-2 text-white text-sm font-bold rounded">
-                                                            Seguir comprando
-                                                        </Link>
-                                                        <Link href={'/carrito'} className="text-center px-4 py-3 m-2 bg-gray-200 hover:bg-gray-300 hover:shadow-lg focus:ring-2 text-gray-800 text-sm font-bold rounded">
-                                                            Ver carrito
-                                                        </Link>
-                                                    </DialogFooter>
-                                                </DialogContent>
-                                            </Dialog>
-                                            :
-                                            <></>
-                                        }
-
-                                        <ToastContainer />
-
-                                    </div>
+                    {producto.en_venta ? (
+                        <>
+                            {/* Cantidad */}
+                            <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
+                                <div>
+                                    <p id="qty-label" className="font-poppins text-base font-semibold tracking-[-0.02em] text-gray-900">Cantidad</p>
+                                    {hasPrice && (
+                                        <p className="mt-0.5 text-sm text-gray-500 tabular-nums" aria-live="polite">
+                                            Total {formatCurrency(precio * cantidad)}
+                                        </p>
+                                    )}
                                 </div>
+                                <div role="group" aria-labelledby="qty-label" className="flex items-center rounded-full border border-gray-300 bg-white p-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => setCantidad((c) => Math.max(1, c - 1))}
+                                        disabled={cantidad <= 1}
+                                        aria-label="Quitar uno"
+                                        className={cn('flex h-10 w-10 items-center justify-center rounded-full text-gray-800 transition-[transform,background-color] duration-150 hover:bg-gray-100 active:scale-90 disabled:opacity-30 motion-reduce:transform-none', focusRing)}
+                                    >
+                                        <svg className="h-4 w-4" viewBox="0 0 18 2" fill="none" aria-hidden><path stroke="currentColor" strokeLinecap="round" strokeWidth="2" d="M1 1h16" /></svg>
+                                    </button>
+                                    <output aria-live="polite" className="w-10 text-center font-poppins text-base font-semibold tabular-nums text-gray-900">
+                                        {cantidad}
+                                    </output>
+                                    <button
+                                        type="button"
+                                        onClick={() => setCantidad((c) => Math.min(MAX_QTY, c + 1))}
+                                        disabled={cantidad >= MAX_QTY}
+                                        aria-label="Agregar uno"
+                                        className={cn('flex h-10 w-10 items-center justify-center rounded-full text-gray-800 transition-[transform,background-color] duration-150 hover:bg-gray-100 active:scale-90 disabled:opacity-30 motion-reduce:transform-none', focusRing)}
+                                    >
+                                        <svg className="h-4 w-4" viewBox="0 0 18 18" fill="none" aria-hidden><path stroke="currentColor" strokeLinecap="round" strokeWidth="2" d="M9 1v16M1 9h16" /></svg>
+                                    </button>
+                                </div>
+                            </div>
 
-
+                            <button type="button" onClick={handleAddToCart} className={cn(btnPrimary, 'mt-6 w-full min-h-[52px] text-base')}>
+                                Agregar al carrito
+                                {hasPrice && <span className="font-normal opacity-80 tabular-nums">· {formatCurrency(precio * cantidad)}</span>}
+                            </button>
+                            <p className="mt-3 text-center text-[13px] text-gray-500">
+                                Pedidos para recoger en tienda · San Pedro Garza García
+                            </p>
+                        </>
+                    ) : (
+                        <div className="mt-8 rounded-2xl bg-[#f5f5f7] p-5">
+                            <p className="font-poppins font-semibold tracking-[-0.02em] text-gray-900">Disponible solo en tienda</p>
+                            <p className="mt-1 text-sm leading-relaxed text-gray-600">
+                                Este producto no se vende en línea. Visítanos o escríbenos por WhatsApp para apartarlo.
+                            </p>
+                            <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                                <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className={cn(btnPrimary, 'bg-[#128c7e] hover:bg-[#0f7a6e]')}>
+                                    Escríbenos por WhatsApp
+                                </a>
+                                <Link href="/#nosotros" className={btnSecondary}>Cómo llegar</Link>
                             </div>
                         </div>
+                    )}
+                </div>
+            </div>
 
-                    </>
+            {/* Confirmation after adding: what was added + the two natural next steps. */}
+            <Dialog open={addedOpen} onOpenChange={setAddedOpen}>
+                <DialogContent className="max-w-[calc(100vw-2rem)] rounded-2xl p-5 sm:max-w-md sm:rounded-2xl">
+                    <DialogHeader className="text-left">
+                        <DialogTitle className="flex items-center gap-2 font-poppins tracking-[-0.03em]">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6 text-[#1f9d55]" aria-hidden>
+                                <path fillRule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12Zm13.36-1.814a.75.75 0 1 0-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 0 0-1.06 1.06l2.25 2.25a.75.75 0 0 0 1.14-.094l3.75-5.25Z" clipRule="evenodd" />
+                            </svg>
+                            Agregado al carrito
+                        </DialogTitle>
+                        <DialogDescription className="sr-only">Resumen del producto que agregaste.</DialogDescription>
+                    </DialogHeader>
+                    <div className="mt-2 flex items-center gap-4 rounded-xl bg-[#f5f5f7] p-3">
+                        <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-white">
+                            <PublicImage src={producto.fotos[0] || "/placeholder.svg"} alt="" fill className="object-cover" sizes="80px" />
+                        </div>
+                        <div className="min-w-0 text-sm">
+                            <p className="truncate font-poppins text-base font-semibold tracking-[-0.02em] text-gray-900">{producto.nombre}</p>
+                            <p className="text-gray-600">{variacion?.tamanio} · {cantidad} {cantidad === 1 ? 'pieza' : 'piezas'}</p>
+                            {hasPrice && <p className="mt-0.5 font-semibold tabular-nums text-gray-900">{formatCurrency(precio * cantidad)}</p>}
+                        </div>
+                    </div>
+                    <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row">
+                        <Link href={categoriaHref} onClick={() => setAddedOpen(false)} className={cn(btnSecondary, 'flex-1')}>
+                            Seguir comprando
+                        </Link>
+                        <Link href="/carrito" className={cn(btnPrimary, 'flex-1')}>
+                            Ver carrito
+                        </Link>
+                    </div>
+                </DialogContent>
+            </Dialog>
 
-            }
+            {/* Size reference */}
+            {showSizeGuide && (
+                <Dialog open={sizesOpen} onOpenChange={setSizesOpen}>
+                    <DialogContent className="max-h-[92vh] max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-2xl p-4 sm:max-w-4xl sm:rounded-2xl sm:p-6">
+                        <DialogHeader className="text-left">
+                            <DialogTitle className="font-poppins tracking-[-0.03em]">Guía de tamaños</DialogTitle>
+                            <DialogDescription>Referencia de tamaños para elegir el ideal para tu evento.</DialogDescription>
+                        </DialogHeader>
+                        <PublicImage
+                            src={producto.categoria_id == 1 ? "/tamanios/tamanios_pasteles.jpg" : "/tamanios/tamanios_galletas.jpg"}
+                            alt="Referencia de tamaños"
+                            className="h-auto w-full rounded-xl object-contain"
+                            wrapperClassName="w-full rounded-xl"
+                            width={1200}
+                            height={800}
+                            sizes="95vw"
+                        />
+                    </DialogContent>
+                </Dialog>
+            )}
 
-
-
-            {/* FOOTER */}
             <Footer />
-
-
         </main>
     );
 };
