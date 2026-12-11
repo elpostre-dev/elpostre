@@ -149,6 +149,9 @@ const SuccessContent = () => {
                                 body: JSON.stringify({
                                     session_id,
                                     ...JSON.parse(localStorage.getItem('orderInfo') || '{}'),
+                                    // The saved order's day/hour (bound to the payment) win over browser storage.
+                                    formattedDate: result.order?.pickup_date,
+                                    pickupTime: result.order?.pickup_hour,
                                     products: JSON.parse(localStorage.getItem('cartItems') || '[]'),
                                 }),
                             });

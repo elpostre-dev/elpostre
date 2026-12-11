@@ -1,5 +1,5 @@
-import { format } from "date-fns";
-import { formatInTimeZone } from "date-fns-tz";
+import { addDays, format } from "date-fns";
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 
 /** Pickup days are calendar days in the store's time zone, keyed as `yyyy-MM-dd`. */
 export const STORE_TZ = "America/Monterrey";
@@ -38,4 +38,18 @@ export function keyToDbDate(key: string): Date {
 
 export function dbDateToKey(date: Date): string {
     return date.toISOString().slice(0, 10);
+}
+
+/** Pickup is offered from tomorrow through PICKUP_WINDOW_DAYS days out (store time zone). */
+export function isWithinPickupWindow(key: string, today: string = todayKey()): boolean {
+    const last = toDateKey(addDays(keyToLocalDate(today), PICKUP_WINDOW_DAYS));
+    return key > today && key <= last;
+}
+
+/**
+ * `orders.pickup_date` keeps its legacy format (ISO instant of the day's start),
+ * here pinned to midnight in the store's time zone, e.g. `2026-12-20T06:00:00.000Z`.
+ */
+export function keyToStoredPickupDate(key: string): string {
+    return fromZonedTime(`${key}T00:00:00`, STORE_TZ).toISOString();
 }

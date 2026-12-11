@@ -58,9 +58,12 @@ export default function BlockedDatesAdmin() {
     const windowEnd = addDays(today, PICKUP_WINDOW_DAYS);
 
     /**
-     * Optimistic: the calendar flips instantly, writes are serialized so rapid taps
-     * on the same day land in order. On failure we refetch the truth from the server.
+     * Optimistic: the calendar flips instantly and writes are serialized, so rapid taps on the
+     * same day land in order. We only reconcile with the server once the queue is empty: a
+     * refetch while later saves are still in flight would drop their optimistic state.
      */
+    const hadError = useRef(false);
+
     function setBlocked(dayKeys: string[], blocked: boolean) {
         const set = new Set(keys);
         dayKeys.forEach((k) => (blocked ? set.add(k) : set.delete(k)));
@@ -79,18 +82,18 @@ export default function BlockedDatesAdmin() {
                     if (!res.ok) throw new Error(`Save failed (${res.status})`);
                 }
             })
-            .then(
-                () => {
-                    pending.current -= 1;
-                    if (pending.current === 0) setSaveState("saved");
-                },
-                (err) => {
-                    console.error(err);
-                    pending.current -= 1;
-                    setSaveState("error");
-                    mutate();
-                }
-            );
+            .catch((err) => {
+                console.error(err);
+                hadError.current = true;
+            })
+            .finally(() => {
+                pending.current -= 1;
+                if (pending.current > 0) return;
+                const failed = hadError.current;
+                hadError.current = false;
+                setSaveState(failed ? "error" : "saved");
+                if (failed) mutate(); // show what's actually saved
+            });
     }
 
     return (

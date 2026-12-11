@@ -49,9 +49,9 @@ import {
 
 import { Textarea } from "@/components/ui/textarea"
 
-import { addDays, format } from "date-fns";
+import { format } from "date-fns";
 import useSWR from "swr";
-import { PICKUP_WINDOW_DAYS, keyToLocalDate, toDateKey, todayKey } from "@/lib/pickupDates";
+import { isWithinPickupWindow, toDateKey } from "@/lib/pickupDates";
 import { es } from 'date-fns/locale'; // Importa el locale español
 
 
@@ -88,15 +88,10 @@ function horasParaFecha(date?: Date) {
     return horas;
 }
 
-/**
- * Pickup is available from tomorrow through PICKUP_WINDOW_DAYS days out (store time zone),
- * except days the admin closed in /admin → Días.
- */
+/** Outside the pickup window, or closed by the admin in /admin → Días. */
 function isPickupDateDisabled(date: Date, blocked: ReadonlySet<string>) {
     const key = toDateKey(date);
-    const today = todayKey();
-    const last = toDateKey(addDays(keyToLocalDate(today), PICKUP_WINDOW_DAYS));
-    return key <= today || key > last || blocked.has(key);
+    return !isWithinPickupWindow(key) || blocked.has(key);
 }
 
 const validateEmail = (email: string) => {
