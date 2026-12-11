@@ -1,7 +1,7 @@
 import Stripe from 'stripe';
 import { prisma } from '@/lib/prisma';
 import { formatInTimeZone } from 'date-fns-tz';
-import { isDateKey, keyToStoredPickupDate } from '@/lib/pickupDates';
+import { isDateKey } from '@/lib/pickupDates';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
@@ -80,8 +80,9 @@ export const POST = async (request) => {
             return new Response(JSON.stringify({ error: 'Payment not completed' }), { status: 402 });
         }
         const paidDateKey = session.metadata?.pickup_date_key;
+        // Stored as the plain store-calendar day (`yyyy-MM-dd`) so it never shifts by time zone.
         // Sessions created before this check existed have no metadata; keep their client date.
-        const pickupDate = isDateKey(paidDateKey) ? keyToStoredPickupDate(paidDateKey) : formattedDate;
+        const pickupDate = isDateKey(paidDateKey) ? paidDateKey : formattedDate;
         const pickupHour = session.metadata?.pickup_time || pickupTime;
 
         const today = new Date();

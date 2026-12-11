@@ -1,5 +1,5 @@
 import { addDays, format } from "date-fns";
-import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
+import { formatInTimeZone } from "date-fns-tz";
 import { es } from "date-fns/locale";
 
 /** Pickup days are calendar days in the store's time zone, keyed as `yyyy-MM-dd`. */
@@ -47,18 +47,13 @@ export function isWithinPickupWindow(key: string, today: string = todayKey()): b
     return key > today && key <= last;
 }
 
-/**
- * `orders.pickup_date` keeps its legacy format (ISO instant of the day's start),
- * here pinned to midnight in the store's time zone, e.g. `2026-12-20T06:00:00.000Z`.
- */
-export function keyToStoredPickupDate(key: string): string {
-    return fromZonedTime(`${key}T00:00:00`, STORE_TZ).toISOString();
-}
 
 /**
- * Display a stored `orders.pickup_date` as the store's calendar day, whatever the viewer's
- * time zone (an instant at Monterrey midnight is the previous day further west).
- * Plain `yyyy-MM-dd[ ...]` values are shown as-is; anything unparseable is returned raw.
+ * Display a stored `orders.pickup_date`.
+ * - New orders store the plain store-calendar day (`yyyy-MM-dd`), shown as that day everywhere.
+ * - Orders saved before that stored the customer's local midnight as an ISO instant; those are
+ *   formatted in the viewer's time zone exactly as before, so existing dates don't shift.
+ * Anything unparseable is returned raw.
  */
 export function formatPickupDate(stored: string | null | undefined, pattern: string): string {
     if (!stored) return "";
@@ -66,5 +61,5 @@ export function formatPickupDate(stored: string | null | undefined, pattern: str
     if (plain && isDateKey(plain[1])) return format(keyToLocalDate(plain[1]), pattern, { locale: es });
     const instant = new Date(stored);
     if (Number.isNaN(instant.getTime())) return stored;
-    return formatInTimeZone(instant, STORE_TZ, pattern, { locale: es });
+    return format(instant, pattern, { locale: es });
 }
