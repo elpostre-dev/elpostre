@@ -1,4 +1,5 @@
 // app/api/email/route.ts
+import { formatPickupDate } from "@/lib/pickupDates";
 import { type NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
 import Mail from 'nodemailer/lib/mailer';
@@ -351,7 +352,7 @@ const createEmailTemplate = (data: any, productListHTML: string) => {
                     </div>
                     <div class="pickup-item">
                         <strong>Fecha:</strong>
-                        <span>${formattedDate ? format(new Date(formattedDate), "EEEE d 'de' MMMM, yyyy", { locale: es }) : 'No especificada'}</span>
+                        <span>${formatPickupDate(formattedDate, "EEEE d 'de' MMMM, yyyy") || 'No especificada'}</span>
                     </div>
                     <div class="pickup-item">
                         <strong>Hora:</strong>
@@ -467,7 +468,7 @@ export async function POST(request: NextRequest) {
         },
         to: email,
         subject: `🍰 Confirmación de Pedido - El Postre | ${name}`,
-        text: `¡Hola ${name}!\n\nTu pedido ha sido confirmado exitosamente.\n\n--- RESUMEN DEL PEDIDO ---\nSubtotal: $${safeTotal} MXN\nDescuento: $${safeDiscount} MXN\nTOTAL FINAL: $${finalPrice} MXN\n\n--- INFORMACIÓN DE ENTREGA ---\nPersona que recoge: ${pickupPerson || 'No especificado'}\nFecha: ${formattedDate ? format(new Date(formattedDate), "EEEE d 'de' MMMM, yyyy", { locale: es }) : 'No especificada'}\nHora: ${pickupTime || 'No especificada'}\n\n--- TUS PRODUCTOS ---\n${products.map((product: any) => `• ${product.nombre || 'Producto'}\n  Tamaño: ${product.tamanio || 'Estándar'}\n  Cantidad: ${product.cantidad || 1}\n  Precio: $${formatPrice(product.precio)}`).join('\n\n')}\n\n${messageClient ? `--- TU MENSAJE ---\n"${messageClient}"\n\n` : ''}¡Gracias por confiar en El Postre!\n\nVer confirmación completa: ${host}/success?session_id=${session_id}\n\n---\nEL POSTRE\nDulces momentos, sabores únicos`,
+        text: `¡Hola ${name}!\n\nTu pedido ha sido confirmado exitosamente.\n\n--- RESUMEN DEL PEDIDO ---\nSubtotal: $${safeTotal} MXN\nDescuento: $${safeDiscount} MXN\nTOTAL FINAL: $${finalPrice} MXN\n\n--- INFORMACIÓN DE ENTREGA ---\nPersona que recoge: ${pickupPerson || 'No especificado'}\nFecha: ${formatPickupDate(formattedDate, "EEEE d 'de' MMMM, yyyy") || 'No especificada'}\nHora: ${pickupTime || 'No especificada'}\n\n--- TUS PRODUCTOS ---\n${products.map((product: any) => `• ${product.nombre || 'Producto'}\n  Tamaño: ${product.tamanio || 'Estándar'}\n  Cantidad: ${product.cantidad || 1}\n  Precio: $${formatPrice(product.precio)}`).join('\n\n')}\n\n${messageClient ? `--- TU MENSAJE ---\n"${messageClient}"\n\n` : ''}¡Gracias por confiar en El Postre!\n\nVer confirmación completa: ${host}/success?session_id=${session_id}\n\n---\nEL POSTRE\nDulces momentos, sabores únicos`,
         html: createEmailTemplate(templateData, productListHTML),
     };
 

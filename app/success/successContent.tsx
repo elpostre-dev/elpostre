@@ -1,4 +1,5 @@
 'use client';
+import { formatPickupDate } from "@/lib/pickupDates";
 
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -223,7 +224,7 @@ const SuccessContent = () => {
         );
     }
 
-    const pickupDate = format(order.order.pickup_date, "EEEE d 'de' MMMM", { locale: es });
+    const pickupDate = formatPickupDate(order.order.pickup_date, "EEEE d 'de' MMMM");
     const discountAmount = order.order.discount_applied ? order.order.total - order.order.final_price : 0;
 
     return (

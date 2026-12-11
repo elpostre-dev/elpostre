@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { formatPickupDate } from '@/lib/pickupDates';
 import Image from "next/image";
 import { Order } from '@/types/types';
 import { formatCurrency } from "@/lib/utils";
@@ -142,7 +143,7 @@ export default function OrdersTableItem({
             </th>
             <td className="px-4 py-4 hidden sm:table-cell">{formatCurrency(order.final_price)} MXN</td>
             <td className="px-4 py-4 hidden md:table-cell">{formatDateText(order.datetime_ordered, "EEEE d 'de' MMMM, yyyy")}</td>
-            <td className="px-4 py-4 bg-gray-100">{formatDateText(order.pickup_date, "EEEE d 'de' MMMM, yyyy")}</td>
+            <td className="px-4 py-4 bg-gray-100">{formatPickupDate(order.pickup_date, "EEEE d 'de' MMMM, yyyy")}</td>
             <td className="px-4 py-4 bg-gray-100 hidden sm:table-cell">{order.pickup_hour}</td>
             <td className="px-4 py-4 text-center">
                 <Dialog
@@ -165,7 +166,7 @@ export default function OrdersTableItem({
                             <div>
                                 <DialogTitle className="text-2xl">Detalle de orden</DialogTitle>
                                 <DialogDescription className="pt-1 text-base">
-                                    Recogida: {formatDateText(order.pickup_date, "EEEE d 'de' MMMM, yyyy")} - {order.pickup_hour}
+                                    Recogida: {formatPickupDate(order.pickup_date, "EEEE d 'de' MMMM, yyyy")} - {order.pickup_hour}
                                 </DialogDescription>
                             </div>
                             <Badge className={isCompleted ? "bg-green-600 hover:bg-green-600" : "bg-amber-500 hover:bg-amber-500"}>
@@ -260,7 +261,7 @@ export default function OrdersTableItem({
                         <div className="mb-8 rounded-xl border bg-white p-5">
                             <h3 className="mb-3 text-2xl font-bold">Recogida</h3>
                             <div className="rounded-lg border bg-gray-50 p-5">
-                                <p className="text-sm">Fecha: {formatDateText(order.pickup_date, "EEEE d 'de' MMMM, yyyy")}</p>
+                                <p className="text-sm">Fecha: {formatPickupDate(order.pickup_date, "EEEE d 'de' MMMM, yyyy")}</p>
                                 <p className="text-sm">Hora: {order.pickup_hour}</p>
                                 <p className="text-sm">Persona que recoge: {order.pickup_person_name}</p>
                             </div>
