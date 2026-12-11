@@ -1,5 +1,9 @@
+import Stripe from 'stripe';
 import { prisma } from '@/lib/prisma';
 import { formatInTimeZone } from 'date-fns-tz';
+import { isDateKey } from '@/lib/pickupDates';
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
 const toNumber = (value) => {
     if (value && typeof value === 'object' && typeof value.toNumber === 'function') {
@@ -45,6 +49,10 @@ export const POST = async (request) => {
         products,
     } = body;
 
+    if (typeof session_id !== 'string' || !session_id) {
+        return new Response(JSON.stringify({ error: 'Missing session_id' }), { status: 400 });
+    }
+
     try {
         const existingOrder = await prisma.orders.findUnique({
             where: { session_id },
@@ -65,6 +73,18 @@ export const POST = async (request) => {
             );
         }
 
+        // Pickup day/hour come from the Stripe session, where /api/stripe/session stamped
+        // the day it checked, never from browser storage. Also confirms the payment.
+        const session = await stripe.checkout.sessions.retrieve(session_id);
+        if (session.payment_status !== 'paid') {
+            return new Response(JSON.stringify({ error: 'Payment not completed' }), { status: 402 });
+        }
+        const paidDateKey = session.metadata?.pickup_date_key;
+        // Stored as the plain store-calendar day (`yyyy-MM-dd`) so it never shifts by time zone.
+        // Sessions created before this check existed have no metadata; keep their client date.
+        const pickupDate = isDateKey(paidDateKey) ? paidDateKey : formattedDate;
+        const pickupHour = session.metadata?.pickup_time || pickupTime;
+
         const today = new Date();
         const newDate = formatInTimeZone(today, 'America/Monterrey', 'yyyy-MM-dd HH:mm:ss zzz');
 
@@ -82,8 +102,8 @@ export const POST = async (request) => {
                     client_id: createdClient.client_id,
                     final_price: total * (1 - discount),
                     discount_applied: discount > 0,
-                    pickup_date: formattedDate,
-                    pickup_hour: pickupTime,
+                    pickup_date: pickupDate,
+                    pickup_hour: pickupHour,
                     pickup_person_name: pickupPerson,
                     comments: messageClient,
                     completed: false,

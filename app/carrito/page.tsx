@@ -13,7 +13,7 @@ import StatusMessage from "@/components/site/StatusMessage";
 import Spinner from "@/components/site/Spinner";
 import { formatCurrency, cn } from "@/lib/utils";
 import { btnGhost, btnPrimary, focusRing, inputBase, inputError, label as labelCls, titleXL } from "@/lib/ui";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 
 import { loadStripe } from "@stripe/stripe-js";
 
@@ -50,7 +50,8 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 
 import { format } from "date-fns";
-import { formatInTimeZone } from 'date-fns-tz'
+import useSWR from "swr";
+import { isWithinPickupWindow, toDateKey } from "@/lib/pickupDates";
 import { es } from 'date-fns/locale'; // Importa el locale español
 
 
@@ -87,46 +88,10 @@ function horasParaFecha(date?: Date) {
     return horas;
 }
 
-function isPickupDateDisabled(date: Date) {
-    const today = new Date();
-    formatInTimeZone(today, 'America/Monterrey', 'yyyy-MM-dd HH:mm:ss zzz');
-
-    const startDate = new Date();
-    startDate.setDate(today.getDate());
-    formatInTimeZone(startDate, 'America/Monterrey', 'yyyy-MM-dd HH:mm:ss zzz');
-
-    const endDate = new Date();
-    endDate.setDate(today.getDate() + 9);
-    formatInTimeZone(endDate, 'America/Monterrey', 'yyyy-MM-dd HH:mm:ss zzz');
-
-    const blockedDates = [
-        new Date(today.getFullYear(), 11, 23), // December 23
-        new Date(today.getFullYear(), 11, 24), // December 24
-        new Date(today.getFullYear(), 11, 25), // December 25
-        new Date(today.getFullYear(), 11, 26), // December 26
-        new Date(today.getFullYear(), 11, 27), // December 27
-        new Date(today.getFullYear(), 11, 28), // December 28
-        new Date(today.getFullYear(), 11, 29), // December 29
-        new Date(today.getFullYear(), 11, 30), // December 30
-        new Date(today.getFullYear(), 11, 31), // December 31
-        new Date(2026, 0, 1),   // January 1
-        new Date(2026, 0, 2),   // January 2
-        new Date(2026, 0, 3),   // January 3
-        new Date(2026, 0, 4),   // January 4
-        new Date(2026, 3, 2),   // April 2
-        new Date(2026, 3, 3),   // April 3
-        new Date(2026, 3, 4),   // April 4
-        new Date(2026, 3, 5),   // April 5
-    ];
-
-    const isBlocked = blockedDates.some(
-        (blockedDate) =>
-            blockedDate.getDate() === date.getDate() &&
-            blockedDate.getMonth() === date.getMonth() &&
-            blockedDate.getFullYear() === date.getFullYear()
-    );
-
-    return date < startDate || date > endDate || isBlocked;
+/** Outside the pickup window, or closed by the admin in /admin → Días. */
+function isPickupDateDisabled(date: Date, blocked: ReadonlySet<string>) {
+    const key = toDateKey(date);
+    return !isWithinPickupWindow(key) || blocked.has(key);
 }
 
 const validateEmail = (email: string) => {
@@ -189,6 +154,20 @@ export default function Carrito() {
     const [dateOpen, setDateOpen] = useState(false);
 
     const fieldRefs = useRef<Partial<Record<FieldKey, HTMLElement | null>>>({});
+
+    // Days the store closed from /admin. If this fails we still let checkout proceed;
+    // /api/stripe/session re-checks the chosen day server-side.
+    const { data: blockedData, mutate: refreshBlocked } = useSWR<{ dates: string[] }>(
+        '/api/blocked-dates',
+        (url: string) => fetch(url).then((r) => (r.ok ? r.json() : { dates: [] })),
+        { revalidateOnFocus: true }
+    );
+    const blockedDates = useMemo(() => new Set(blockedData?.dates ?? []), [blockedData]);
+
+    // A day picked before the admin closed it gets cleared, so the customer picks again.
+    useEffect(() => {
+        if (date && isPickupDateDisabled(date, blockedDates)) setDate(undefined);
+    }, [date, blockedDates]);
 
     // A pickup hour that doesn't exist on the newly chosen day (e.g. 6 PM on Sunday) is cleared.
     useEffect(() => {
@@ -265,6 +244,7 @@ export default function Carrito() {
             phone,
             pickupPerson,
             formattedDate: date,
+            pickupDateKey: date ? toDateKey(date) : undefined,
             pickupTime,
             messageClient,
             discount,
@@ -284,6 +264,15 @@ export default function Carrito() {
                 })
             });
 
+            if (res.status === 409) {
+                // The day was closed after the customer picked it.
+                await refreshBlocked();
+                setDate(undefined);
+                touch('date');
+                setCheckoutError('Ese día ya no está disponible para recoger. Elige otra fecha.');
+                setLoadingFinalizarCompra(false);
+                return;
+            }
             if (!res.ok) throw new Error(`Stripe session failed (${res.status})`);
 
             const { sessionId } = await res.json();
@@ -498,7 +487,7 @@ export default function Carrito() {
                                                     locale={es}
                                                     selected={date}
                                                     onSelect={(d) => { setDate(d); if (d) setDateOpen(false); }}
-                                                    disabled={isPickupDateDisabled}
+                                                    disabled={(d) => isPickupDateDisabled(d, blockedDates)}
                                                     initialFocus
                                                 />
                                             </PopoverContent>
