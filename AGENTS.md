@@ -122,7 +122,7 @@ npm run prisma:migrate:deploy # apply committed migrations
 │   │   ├── admin-data/     # Fetch orders for admin view
 │   │   ├── auth/           # NextAuth (admin only)
 │   │   ├── completeOrder/  # Mark order as completed
-│   │   ├── email/          # Send order confirmation email
+│   │   ├── email/          # Retired (410); emails are sent by lib/saveOrder
 │   │   ├── getProductByName/
 │   │   ├── getProductWithId/
 │   │   ├── getProductsByCategory/
@@ -130,7 +130,8 @@ npm run prisma:migrate:deploy # apply committed migrations
 │   │   ├── products/       # List/manage products
 │   │   ├── stripe/
 │   │   │   ├── session/    # Create Stripe Checkout session
-│   │   │   └── verify/     # Verify payment and retrieve session data
+│   │   │   ├── verify/     # Verify payment and retrieve session data
+│   │   │   └── webhook/    # Stripe calls this when a checkout is paid; saves the order
 │   │   ├── updateProductWithId/
 │   │   ├── uploadImage/    # Upload to Supabase Storage
 │   │   └── validate-discounts/
@@ -210,10 +211,14 @@ npm run prisma:migrate:deploy # apply committed migrations
 
 1. Customer builds cart → goes to `/carrito`
 2. Selects pickup date, hour, person name, optional discount code, optional comments
-3. POST to `/api/stripe/session` → creates a Stripe Checkout session → redirect to Stripe
-4. After payment → Stripe redirects to `/success?session_id=...`
-5. `/success` calls `/api/stripe/verify` to confirm payment → calls `/api/orders` to persist order + client + order_items → calls `/api/email` to send confirmation
+3. POST to `/api/stripe/session` → creates a Stripe Checkout session with the whole order in its metadata (`lib/checkoutMetadata.ts`) → redirect to Stripe
+4. After payment, `lib/saveOrder.ts` persists order + client + order_items from Stripe data and sends the confirmation email, once per `session_id`. Two callers, whichever arrives first:
+   - `/api/stripe/webhook` (`checkout.session.completed`) — works even if the customer never returns to the site; Stripe retries on failure
+   - `/success?session_id=...` → `/api/stripe/verify` → `/api/orders`
+5. The live webhook endpoint must be `https://www.elpostre.com.mx/api/stripe/webhook` (the domain without `www` redirects, and Stripe does not follow redirects). Needs `STRIPE_WEBHOOK_SECRET` in Vercel
 6. Admin views orders at `/admin` — can mark them as completed via `/api/completeOrder`
+
+**Never save an order using data from the customer's browser after payment.** A closed tab used to mean a charge with no order; see `docs/incidents/2026-12-23-paid-orders-not-saved.md` for the cause, considerations and runbook.
 
 ---
 

@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 import { checkPickupDate } from "@/lib/blockedDates";
+import { parseCustomerDetails, toCheckoutMetadata } from "@/lib/checkoutMetadata";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 const host = process.env.NEXT_PUBLIC_HOST;
@@ -12,10 +13,12 @@ export const POST = async (request) => {
 
     const body = await request.json();
 
-    // The pickup day is checked here and stamped on the Stripe session; /api/orders reads it
-    // back from Stripe, so the paid day is always the checked day.
+    // Everything needed to save the order is stamped on the Stripe session, and lib/saveOrder
+    // reads it back from there, so a paid order never depends on the customer's browser.
+    const customer = parseCustomerDetails(body?.orderInfo);
+    if (!customer) return json({ error: "invalid_order_info" }, 400);
+
     const pickupDateKey = body?.orderInfo?.pickupDateKey;
-    const pickupTime = typeof body?.orderInfo?.pickupTime === "string" ? body.orderInfo.pickupTime.slice(0, 100) : "";
     let pickupCheck;
     try {
         pickupCheck = await checkPickupDate(pickupDateKey);
@@ -32,6 +35,7 @@ export const POST = async (request) => {
                 currency: "mxn", // Set currency to Mexican Peso
                 product_data: {
                     name: product.nombre + " - " + product.tamanio,
+                    metadata: { nombre: product.nombre, tamanio: product.tamanio },
                 },
                 unit_amount: product.precio * 100, // Ensure amount is multiplied by 100 for correct Stripe format
             },
@@ -48,10 +52,7 @@ export const POST = async (request) => {
             discounts: body?.code ? [{ coupon: body.code }] : [],
             cancel_url: `${host}/carrito`,
             success_url: `${host}/success?session_id={CHECKOUT_SESSION_ID}`,
-            metadata: {
-                pickup_date_key: pickupDateKey,
-                pickup_time: pickupTime,
-            },
+            metadata: toCheckoutMetadata({ ...customer, pickupDateKey }),
         });
 
         return new Response(JSON.stringify({ sessionId: session.id }), { status: 200 });
