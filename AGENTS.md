@@ -218,6 +218,8 @@ npm run prisma:migrate:deploy # apply committed migrations
 5. The live webhook endpoint must be `https://www.elpostre.com.mx/api/stripe/webhook` (the domain without `www` redirects, and Stripe does not follow redirects). Needs `STRIPE_WEBHOOK_SECRET` in Vercel
 6. Admin views orders at `/admin` — can mark them as completed via `/api/completeOrder`
 
+**Never save an order using data from the customer's browser after payment.** A closed tab used to mean a charge with no order; see `docs/incidents/2026-12-23-paid-orders-not-saved.md` for the cause, considerations and runbook.
+
 ---
 
 ## Admin Dashboard
