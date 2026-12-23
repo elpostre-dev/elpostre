@@ -51,6 +51,7 @@ import { Textarea } from "@/components/ui/textarea"
 
 import { format } from "date-fns";
 import useSWR from "swr";
+import { MAX_COMMENT_LENGTH } from "@/lib/checkoutMetadata";
 import { isWithinPickupWindow, toDateKey } from "@/lib/pickupDates";
 import { es } from 'date-fns/locale'; // Importa el locale español
 
@@ -238,20 +239,14 @@ export default function Carrito() {
         });
 
         const order_info = {
-            total: total,
             name,
             email,
             phone,
             pickupPerson,
-            formattedDate: date,
             pickupDateKey: date ? toDateKey(date) : undefined,
             pickupTime,
             messageClient,
-            discount,
         }
-
-        localStorage.setItem('orderInfo', JSON.stringify(order_info));
-        localStorage.setItem('cartItems', JSON.stringify(temp_prods));
 
         try {
             const stripe = await asyncStripe;
@@ -538,6 +533,7 @@ export default function Carrito() {
                                     </label>
                                     <Textarea
                                         id="comments"
+                                        maxLength={MAX_COMMENT_LENGTH}
                                         value={messageClient}
                                         onChange={(e) => setMessageClient(e.target.value)}
                                         placeholder="Ej. mensaje para el pastel, alergias…"

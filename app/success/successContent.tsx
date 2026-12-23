@@ -123,39 +123,20 @@ const SuccessContent = () => {
 
                 if (res.ok) {
                     const { payment_status } = await res.json();
-                    if (payment_status === 'paid') {
-                        // Consultar o guardar la orden en la base de datos
+                    if (payment_status !== 'unpaid') {
+                        // Consultar la orden, o guardarla si el webhook de Stripe aún no lo hizo
                         const orderRes = await fetch('/api/orders', {
                             method: 'POST',
                             headers: {
                                 'Content-Type': 'application/json',
                             },
-                            body: JSON.stringify({
-                                session_id,
-                                ...JSON.parse(localStorage.getItem('orderInfo') || '{}'),
-                                products: JSON.parse(localStorage.getItem('cartItems') || '[]'),
-                            }),
+                            body: JSON.stringify({ session_id }),
                         });
 
                         if (orderRes.ok) {
                             const result = await orderRes.json();
-                            console.log('Order result:', result);
                             setOrder(result);
-                            // send email
-                            const emailResult = await fetch('/api/email', {
-                                method: 'POST',
-                                headers: {
-                                    'Content-Type': 'application/json',
-                                },
-                                body: JSON.stringify({
-                                    session_id,
-                                    ...JSON.parse(localStorage.getItem('orderInfo') || '{}'),
-                                    // The saved order's day/hour (bound to the payment) win over browser storage.
-                                    formattedDate: result.order?.pickup_date,
-                                    pickupTime: result.order?.pickup_hour,
-                                    products: JSON.parse(localStorage.getItem('cartItems') || '[]'),
-                                }),
-                            });
+                            // Left behind by carts from before orders were read from Stripe.
                             localStorage.removeItem('orderInfo');
                             localStorage.removeItem('cartItems');
                             emptyCart();
