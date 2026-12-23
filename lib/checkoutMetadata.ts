@@ -18,9 +18,12 @@ export type CheckoutDetails = {
     comments: string;
 };
 
+/** One plain address: the confirmation email's `to` would accept a comma-separated list. */
+const SINGLE_EMAIL = /^[^\s@,;:<>()"]+@[^\s@,;:<>()"]+\.[^\s@,;:<>()"]+$/;
+
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
-/** Customer fields sent by /carrito, or null if one is missing or too long for the database. */
+/** Customer fields sent by /carrito, or null if one is missing, invalid or too long for the database. */
 export function parseCustomerDetails(
     orderInfo: Record<string, unknown> | null | undefined
 ): Omit<CheckoutDetails, "pickupDateKey"> | null {
@@ -35,6 +38,7 @@ export function parseCustomerDetails(
     const { comments, phone, ...others } = details;
     if (!phone || phone.length > 50) return null;
     if (Object.values(others).some((value) => !value || value.length > 255)) return null;
+    if (!SINGLE_EMAIL.test(details.email)) return null;
     if (comments.length > MAX_COMMENT_LENGTH) return null;
     return details;
 }
@@ -48,8 +52,13 @@ export function toCheckoutMetadata(details: CheckoutDetails): Record<string, str
         customer_phone: details.phone,
         pickup_person: details.pickupPerson,
     };
-    for (let i = 0; i * COMMENT_CHUNK < details.comments.length; i++) {
-        metadata[`comments_${i}`] = details.comments.slice(i * COMMENT_CHUNK, (i + 1) * COMMENT_CHUNK);
+    const { comments } = details;
+    for (let i = 0, start = 0; start < comments.length; i++) {
+        let end = start + COMMENT_CHUNK;
+        // Don't cut an emoji in half: move past its second half (still under Stripe's 500).
+        if (/[\uD800-\uDBFF]/.test(comments.charAt(end - 1)) && /[\uDC00-\uDFFF]/.test(comments.charAt(end))) end++;
+        metadata[`comments_${i}`] = comments.slice(start, end);
+        start = end;
     }
     return metadata;
 }
